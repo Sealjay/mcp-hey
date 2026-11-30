@@ -12,7 +12,6 @@ import {
   runMaintenance,
 } from "./cache"
 import { sanitiseError } from "./errors"
-import { heyClient } from "./hey-client"
 import {
   applyGroupFilter,
   FILTER_GROUPS,
@@ -1838,7 +1837,7 @@ function createServer(): Server {
   return server
 }
 
-async function main() {
+function main() {
   console.error("[mcp-hey] Starting Hey.com MCP server...")
 
   // Initialize cache database
@@ -1853,8 +1852,7 @@ async function main() {
   }
 
   // Handle graceful shutdown. stdin closing means the client has gone; without
-  // this the maintenance interval keeps an orphaned server alive. Registered
-  // before the session check, which can wait on the login webview.
+  // this the maintenance interval keeps an orphaned server alive.
   const shutdown = () => {
     console.error("[mcp-hey] Shutting down...")
     closeDatabase()
@@ -1863,18 +1861,6 @@ async function main() {
   process.on("SIGINT", shutdown)
   process.on("SIGTERM", shutdown)
   process.stdin.on("close", shutdown)
-
-  // Validate session on startup
-  try {
-    await heyClient.ensureSession()
-    console.error("[mcp-hey] Session validated successfully")
-  } catch (error) {
-    console.error(
-      "[mcp-hey] Warning: Could not validate session:",
-      sanitiseError(error),
-    )
-    console.error("[mcp-hey] Authentication may be required on first tool use")
-  }
 
   // Set up periodic maintenance
   setInterval(
@@ -1895,7 +1881,9 @@ async function main() {
   console.error("[mcp-hey] Server running on stdio transport")
 }
 
-main().catch((error) => {
+try {
+  main()
+} catch (error) {
   console.error("[mcp-hey] Fatal error:", sanitiseError(error))
   process.exit(1)
-})
+}

@@ -168,7 +168,7 @@ export async function runAuthHelper(): Promise<boolean> {
   const pythonPath = resolvePython3()
   const proc = spawn({
     cmd: [pythonPath, AUTH_SCRIPT],
-    stdout: "inherit",
+    stdout: "ignore",
     stderr: "inherit",
   })
 

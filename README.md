@@ -22,8 +22,9 @@ git clone https://github.com/Sealjay/mcp-hey.git
 cd mcp-hey
 bun install
 uv pip install -r auth/requirements.txt
-bun run dev   # first run: log in to Hey in the webview, then Ctrl+C
 ```
+
+Configure your MCP client below. The server starts and lists its tools without signing in. The first tool that needs HEY opens a login window if there is no valid session.
 
 The helper saves session cookies to `data/hey-cookies.json` (mode `600`). Later runs reuse them until they expire.
 
@@ -93,7 +94,7 @@ Report vulnerabilities via [`SECURITY.md`](SECURITY.md).
 ## Troubleshooting
 
 - **Webview does not open:** check Python 3.10+ and that `python -c "import webview"` works (Linux needs a webview backend).
-- **`401`/`403` after weeks:** the session expired. Delete `data/hey-cookies.json` and run `bun run dev`.
+- **`401`/`403` after weeks:** the session expired. Delete `data/hey-cookies.json`, restart your MCP client and call a mail tool to sign in again.
 - **Sustained `429`s:** reduce concurrent tool use or wait a few minutes.
 - **Auth silently fails after a Hey update:** Hey has renamed session cookies before. See the [`docs/API.md`](docs/API.md) changelog.
 
