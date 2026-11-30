@@ -10,6 +10,12 @@ import {
 } from "./session"
 
 const BASE_URL = "https://app.hey.com"
+const MAX_HTML_BYTES = 8 * 1024 * 1024
+
+export interface HeyPage {
+  text: string
+  url: URL
+}
 
 export function heyUrl(path: string, base = BASE_URL): URL {
   const url = new URL(path, base)
@@ -17,6 +23,36 @@ export function heyUrl(path: string, base = BASE_URL): URL {
     throw new Error("Request is outside the HEY origin")
   }
   return url
+}
+
+async function readBoundedBody(
+  response: Response,
+  maxBytes: number,
+): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) return ""
+
+  const decoder = new TextDecoder()
+  const chunks: string[] = []
+  let size = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {})
+        throw new Error(
+          `HEY response exceeds the ${maxBytes / (1024 * 1024)} MiB limit`,
+        )
+      }
+      chunks.push(decoder.decode(value, { stream: true }))
+    }
+    chunks.push(decoder.decode())
+    return chunks.join("")
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 function isSignInRedirect(location: string): boolean {
@@ -355,15 +391,23 @@ export class HeyClient {
   }
 
   async fetchHtml(path: string, maxRedirects = 5): Promise<string> {
-    let currentPath = path
+    return (await this.fetchPage(path, { maxRedirects })).text
+  }
+
+  async fetchPage(
+    path: string,
+    { maxRedirects = 5, maxBytes = MAX_HTML_BYTES } = {},
+  ): Promise<HeyPage> {
+    let currentUrl = heyUrl(path)
     let redirectCount = 0
 
     while (redirectCount < maxRedirects) {
-      const response = await this.fetch(currentPath)
+      const response = await this.fetch(currentUrl.href)
 
       // Handle redirects (301, 302, 303, 307, 308)
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location")
+        await response.body?.cancel().catch(() => {})
 
         if (!location) {
           throw new Error("HEY redirect is missing its location")
@@ -376,7 +420,7 @@ export class HeyClient {
           throw new Error("Session expired, please retry")
         }
 
-        currentPath = heyUrl(location, heyUrl(currentPath).href).href
+        currentUrl = heyUrl(location, currentUrl.href)
         redirectCount++
         continue
       }
@@ -384,10 +428,17 @@ export class HeyClient {
       // Check for HTTP errors (404, 500, etc.)
       if (!response.ok) {
         await response.body?.cancel().catch(() => {})
-        throw new Error(`HTTP ${response.status}: Failed to fetch from HEY`)
+        throw new HeyError(
+          "request_failed",
+          `HTTP ${response.status}: Failed to fetch from HEY`,
+          response.status,
+        )
       }
 
-      return response.text()
+      return {
+        text: await readBoundedBody(response, maxBytes),
+        url: currentUrl,
+      }
     }
 
     throw new Error(`Too many HEY redirects (${maxRedirects})`)

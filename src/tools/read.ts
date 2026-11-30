@@ -17,9 +17,14 @@ import { heyClient } from "../hey-client"
 import {
   type AttachmentMeta,
   type CalendarInviteMeta,
-  listAttachmentsForEmail,
-  probeAttachmentsFromRaw,
+  parseMessageSource,
+  probeMessageAttachments,
 } from "./attachments"
+import {
+  fetchMessageSource,
+  findMessagePage,
+  messageIdsForPage,
+} from "./message-source"
 
 export interface Email {
   id: string // Primary ID (topic ID when available, otherwise best available)
@@ -436,105 +441,8 @@ function extractImboxSummary(html: string, unseenCount = 0): ImboxSummary {
   }
 }
 
-function decodeQuotedPrintable(text: string): string {
-  return text
-    .replace(/=\r?\n/g, "")
-    .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) =>
-      String.fromCharCode(Number.parseInt(hex, 16)),
-    )
-}
-
-function decodeBase64(text: string): string {
-  const cleaned = text.replace(/\r?\n/g, "")
-  try {
-    return Buffer.from(cleaned, "base64").toString("utf-8")
-  } catch {
-    return text
-  }
-}
-
-function decodeTransferEncoding(body: string, encoding: string): string {
-  const enc = encoding.toLowerCase().trim()
-  if (enc === "quoted-printable") return decodeQuotedPrintable(body)
-  if (enc === "base64") return decodeBase64(body)
-  return body
-}
-
-function parseMimeHeaders(block: string): {
-  headers: Record<string, string>
-  bodyStart: number
-} {
-  const lines = block.split("\n")
-  const headers: Record<string, string> = {}
-  let bodyStart = 0
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    if (line.trim() === "") {
-      bodyStart = i + 1
-      break
-    }
-    if (line.startsWith(" ") || line.startsWith("\t")) {
-      const lastKey = Object.keys(headers).pop()
-      if (lastKey) headers[lastKey] += ` ${line.trim()}`
-    } else {
-      const colonIdx = line.indexOf(":")
-      if (colonIdx > 0) {
-        const key = line.slice(0, colonIdx).toLowerCase()
-        headers[key] = line.slice(colonIdx + 1).trim()
-      }
-    }
-  }
-
-  return { headers, bodyStart }
-}
-
-function extractTextFromMimeRecursive(content: string): string {
-  const { headers, bodyStart } = parseMimeHeaders(content)
-  const ct = (headers["content-type"] || "").toLowerCase()
-  const encoding = headers["content-transfer-encoding"] || "7bit"
-  const body = content.split("\n").slice(bodyStart).join("\n")
-
-  if (ct.includes("image/") || ct.includes("application/octet-stream")) {
-    return ""
-  }
-
-  const boundaryMatch = ct.match(/boundary="?([^";\s]+)"?/)
-  if (boundaryMatch) {
-    const parts = body.split(`--${boundaryMatch[1]}`)
-    for (const part of parts) {
-      const trimmed = part.trim()
-      if (!trimmed || trimmed === "--") continue
-      const result = extractTextFromMimeRecursive(trimmed)
-      if (result) return result
-    }
-    return ""
-  }
-
-  if (ct.includes("text/plain") || (!ct && !headers["content-type"])) {
-    let textBody = body.trim()
-    const bIdx = textBody.indexOf("\n--")
-    if (bIdx > 0) textBody = textBody.slice(0, bIdx).trim()
-    return decodeTransferEncoding(textBody, encoding)
-  }
-
-  return ""
-}
-
-/**
- * Parse raw email text format (MIME) to extract body and headers.
- * Handles quoted-printable, base64, and multipart MIME messages.
- */
-function parseRawEmailText(rawText: string): {
-  from: string
-  fromEmail?: string
-  subject: string
-  body: string
-  date?: string
-  to?: string[]
-} {
-  const { headers, bodyStart } = parseMimeHeaders(rawText)
-  const lines = rawText.split("\n")
+function parseRawEmailText(rawText: string) {
+  const { headers, ...message } = parseMessageSource(rawText)
 
   const fromHeader = headers.from || ""
   const fromMatch = fromHeader.match(/^([^<]+)?<?([^>]+@[^>]+)?>?$/)
@@ -550,39 +458,19 @@ function parseRawEmailText(rawText: string): {
     .map((t) => t.trim())
     .filter(Boolean)
 
-  const body = extractTextFromMimeRecursive(rawText)
-
   return {
+    ...message,
     from,
     fromEmail,
     subject,
-    body,
     date,
     to: to.length > 0 ? to : undefined,
   }
 }
 
-function extractEmailDetail(
-  content: string,
-  id: string,
-  isRawText = false,
-): EmailDetail {
-  // Handle raw email text format (from .text endpoint)
-  if (
-    isRawText ||
-    content.startsWith("Return-Path:") ||
-    content.startsWith("Received:")
-  ) {
-    const parsed = parseRawEmailText(content)
-    return {
-      id,
-      from: parsed.from,
-      fromEmail: parsed.fromEmail,
-      subject: parsed.subject,
-      body: parsed.body,
-      date: parsed.date,
-      to: parsed.to,
-    }
+function extractEmailDetail(content: string, id: string): EmailDetail {
+  if (content.startsWith("Return-Path:") || content.startsWith("Received:")) {
+    return { id, ...parseRawEmailText(content) }
   }
 
   // Parse HTML format
@@ -961,201 +849,100 @@ export interface ReadOptions {
   maxEntries?: number
 }
 
-const messageIdCache = new Map<string, string>()
+export const MAX_TEXT_ENTRIES = 100
+const DEFAULT_TEXT_ENTRIES = 20
 
-export async function resolveMessageId(id: string): Promise<string> {
-  const cached = messageIdCache.get(id)
-  if (cached) return cached
-
-  try {
-    const html = await heyClient.fetchHtml(`/topics/${id}`)
-    const match = html.match(/\/messages\/(\d+)/)
-    if (match) {
-      messageIdCache.set(id, match[1])
-      return match[1]
-    }
-  } catch (err) {
-    console.error("[mcp-hey] resolveMessageId failed:", err)
+async function readTextEntries(
+  id: string,
+  maxEntries: number,
+): Promise<EmailDetail> {
+  if (
+    !Number.isInteger(maxEntries) ||
+    maxEntries < 1 ||
+    maxEntries > MAX_TEXT_ENTRIES
+  ) {
+    throw new Error(
+      `max_entries must be an integer from 1 to ${MAX_TEXT_ENTRIES}`,
+    )
   }
-  return id
+
+  const page = await findMessagePage(id)
+  const messageIds = page ? messageIdsForPage(page, id, "thread") : [id]
+  if (!messageIds.length)
+    throw new Error("Could not verify the HEY message for this read")
+
+  const entries: ThreadEntry[] = []
+  let firstError: unknown
+  // Fetch sequentially to bound concurrent raw MIME buffers.
+  for (const messageId of messageIds.slice(0, maxEntries)) {
+    try {
+      const source = await fetchMessageSource(messageId)
+      entries.push({ entryId: messageId, ...parseRawEmailText(source) })
+    } catch (error) {
+      firstError ??= error
+    }
+  }
+
+  const first = entries[0]
+  if (!first) throw firstError ?? new Error("No HEY messages could be read")
+  const attachments = entries.flatMap((entry) => entry.attachments ?? [])
+  const calendarInvites = entries.flatMap(
+    (entry) => entry.calendar_invites ?? [],
+  )
+
+  return {
+    id,
+    from: first.from,
+    fromEmail: first.fromEmail,
+    to: first.to,
+    subject: first.subject || "(No subject)",
+    body: entries.map((entry) => entry.body).join("\n\n---\n\n"),
+    date: first.date,
+    entries,
+    attachments: attachments.length > 0 ? attachments : undefined,
+    calendar_invites: calendarInvites.length > 0 ? calendarInvites : undefined,
+  }
 }
 
 export async function readEmail(
   id: string,
   options: ReadOptions = {},
 ): Promise<CachedResult<EmailDetail>> {
-  const { format = "html", forceRefresh = false, maxEntries } = options
+  const {
+    format = "html",
+    forceRefresh = false,
+    maxEntries = DEFAULT_TEXT_ENTRIES,
+  } = options
+  if (format === "text") {
+    return {
+      data: await readTextEntries(id, maxEntries),
+      _cache: createNetworkMetadata(),
+    }
+  }
 
-  // Check cache first (only for HTML format)
-  if (!forceRefresh && format === "html") {
+  if (!forceRefresh) {
     const cached = getCachedEmailDetail(id)
     if (cached) {
-      return {
-        data: cached.email,
-        _cache: cached.metadata,
-      }
+      return { data: cached.email, _cache: cached.metadata }
     }
   }
 
-  // Fetch from network - try /topics first (most common ID type), then /messages
-  let content = ""
-  const isRawText = format === "text"
-  let messageId = id
-
-  if (format === "text") {
-    let entryMessageIds: string[] = []
+  const page = await findMessagePage(id, true)
+  if (!page) throw new Error("No HEY email was found for this ID")
+  const email = extractEmailDetail(page.text, id)
+  const [messageId] = messageIdsForPage(page, id, "first")
+  if (messageId) {
     try {
-      const topicHtml = await heyClient.fetchHtml(`/topics/${id}`)
-      const seen = new Set<string>()
-      for (const m of topicHtml.matchAll(/\/messages\/(\d+)/g)) {
-        if (!seen.has(m[1])) {
-          seen.add(m[1])
-          entryMessageIds.push(m[1])
-        }
-      }
-    } catch (err) {
-      console.error("[mcp-hey] Topic page fetch failed for", id, err)
-    }
-
-    if (entryMessageIds.length === 0) entryMessageIds = [id]
-    if (maxEntries) entryMessageIds = entryMessageIds.slice(0, maxEntries)
-    messageId = entryMessageIds[0]
-
-    // Cache the resolved message IDs so resolveMessageId can skip the fetch
-    if (entryMessageIds[0] !== id) {
-      messageIdCache.set(id, entryMessageIds[0])
-    }
-
-    // Fetch all entries in parallel (H4)
-    const entryResults = await Promise.all(
-      entryMessageIds.map(async (eid) => {
-        try {
-          const raw = await heyClient.fetchHtml(`/messages/${eid}.text`)
-          const parsed = parseRawEmailText(raw)
-          // Probe attachments from the already-fetched raw MIME (C1)
-          const probe = probeAttachmentsFromRaw(raw, eid)
-          const entry: ThreadEntry = {
-            entryId: eid,
-            from: parsed.from,
-            fromEmail: parsed.fromEmail,
-            to: parsed.to,
-            subject: parsed.subject,
-            date: parsed.date,
-            body: parsed.body,
-            attachments: probe.attachments,
-            calendar_invites: probe.calendar_invites,
-          }
-          return entry
-        } catch (err) {
-          console.error("[mcp-hey] Entry fetch failed for", eid, err)
-          return null
-        }
-      }),
-    )
-
-    const parsedEntries = entryResults.filter(
-      (e): e is ThreadEntry => e !== null,
-    )
-
-    const first = parsedEntries[0]
-    const subject = first?.subject || "(No subject)"
-    const combinedBody = parsedEntries.map((e) => e.body).join("\n\n---\n\n")
-
-    // Aggregate attachments from all entries
-    const allAttachments = parsedEntries.flatMap((e) => e.attachments ?? [])
-    const allCalendarInvites = parsedEntries.flatMap(
-      (e) => e.calendar_invites ?? [],
-    )
-
-    const email: EmailDetail = {
-      id,
-      from: first?.from || "Unknown",
-      fromEmail: first?.fromEmail,
-      to: first?.to,
-      subject,
-      body: combinedBody,
-      date: first?.date,
-      entries: parsedEntries.length > 0 ? parsedEntries : undefined,
-      attachments: allAttachments.length > 0 ? allAttachments : undefined,
-      calendar_invites:
-        allCalendarInvites.length > 0 ? allCalendarInvites : undefined,
-    }
-
-    cacheEmailDetail(email)
-    return { data: email, _cache: createNetworkMetadata() }
-  }
-
-  {
-    // For HTML format, try multiple endpoints in order of likelihood
-    // Hey.com uses different ID types for different resources:
-    // - topicId: threads (conversations) at /topics/{id} - most common from listings
-    // - postingId: individual email entries at /postings/{id}
-    // - postingId (bundles): Paper Trail grouped emails at /postings/{id}/bundles/unseen
-    // - entryId: inbox entries at /entries/{id}
-    // - messageId: raw messages at /messages/{id}
-    // Note: IDs from list operations are typically topicIds, so try /topics first
-    const endpoints = [
-      `/topics/${id}`,
-      `/topics/${id}/entries`,
-      `/postings/${id}`,
-      `/postings/${id}/bundles/unseen`, // Paper Trail bundles (grouped transactional emails)
-      `/entries/${id}`,
-      `/messages/${id}`,
-    ]
-
-    let lastError: Error | null = null
-    for (const endpoint of endpoints) {
-      try {
-        console.error(`[mcp-hey] Trying endpoint: ${endpoint}`)
-        content = await heyClient.fetchHtml(endpoint)
-        console.error(`[mcp-hey] Success with endpoint: ${endpoint}`)
-        break // Success - exit the loop
-      } catch (err) {
-        lastError = err as Error
-        console.error(`[mcp-hey] ${endpoint} failed:`, (err as Error).message)
-      }
-    }
-
-    if (!content && lastError) {
-      throw lastError
+      const probe = await probeMessageAttachments(messageId)
+      email.attachments = probe.attachments
+      email.calendar_invites = probe.calendar_invites
+    } catch {
+      // The HTML body is still usable when source metadata is unavailable.
     }
   }
 
-  const email = extractEmailDetail(content, id, isRawText)
-
-  // Probe for attachments via the raw .text endpoint. Failures (e.g. the
-  // message id is a topic id where .text is unavailable) are swallowed: the
-  // attachments arrays are simply omitted in that case. Calendar invites
-  // are surfaced separately for triage - the body remains attachment-free.
-  try {
-    // H5: Extract message ID from the already-fetched HTML content to avoid
-    // a redundant resolveMessageId call that re-fetches the topic page.
-    if (messageId === id) {
-      const contentMatch = content.match(/\/messages\/(\d+)/)
-      if (contentMatch) {
-        messageId = contentMatch[1]
-        messageIdCache.set(id, messageId)
-      } else {
-        messageId = await resolveMessageId(id)
-      }
-    }
-    const probe = await listAttachmentsForEmail(messageId)
-    email.attachments = probe.attachments
-    email.calendar_invites = probe.calendar_invites
-  } catch (err) {
-    console.error(
-      `[mcp-hey] Attachment probe failed for ${id}:`,
-      (err as Error).message,
-    )
-  }
-
-  // Update cache
   cacheEmailDetail(email)
-
-  return {
-    data: email,
-    _cache: createNetworkMetadata(),
-  }
+  return { data: email, _cache: createNetworkMetadata() }
 }
 
 /**

@@ -250,6 +250,7 @@ parsed calendar invites alongside the body.
 |------|------|----------|---------|-------------|
 | id | string | **Yes** | - | The email ID to read (usually `postingId` or `topicId`) |
 | format | string | No | "html" | Format: "html" or "text" |
+| max_entries | integer | No | 20 | Messages to fetch for format="text", from 1 to 100 |
 | force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
 
 **Returns:**
@@ -283,8 +284,14 @@ parsed calendar invites alongside the body.
 
 > **Attachments are metadata-only**. Use `hey_download_attachment` to write
 > the bytes to disk or `hey_get_calendar_invite` to fetch the parsed invite.
-> When the response is served from cache, `attachments` and
-> `calendar_invites` may be omitted; pass `force_refresh: true` to populate.
+> Cached HTML may omit attachment and invite metadata. Use `force_refresh: true`
+> for fresh metadata. For a topic read in HTML, top-level metadata describes
+> the first entry. For text reads, use each entry's own attachment or invite
+> list. The same part ID can appear on several entries.
+>
+> Reads limit HTML responses to 8 MiB and individual raw messages to 40 MiB.
+> An entry or posting needs a verified link to its containing message before
+> attachment metadata is available.
 
 > **Paper Trail Bundles**: Some Paper Trail emails (transactional emails from high-volume senders like banks, Wise, Amazon) are grouped into "bundles". These have only a `postingId` (no `topicId`). The tool automatically tries the bundle endpoint when needed.
 
@@ -298,8 +305,8 @@ the base64 MIME part and writes raw bytes to the supplied path.
 **Parameters:**
 | Name | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| email_id | string | **Yes** | - | The email ID containing the attachment |
-| attachment_id | string | **Yes** | - | The `id` from `hey_read_email`'s `attachments` array (e.g. `part-1`) |
+| email_id | string | **Yes** | - | The containing entry ID, or the topic ID for top-level attachment metadata from an HTML read |
+| attachment_id | string | **Yes** | - | The part ID from the same entry's attachment list, such as `part-1` |
 | save_path | string | No | `~/Downloads/hey-attachments/<date>/<filename>` | Path or directory within ~/. Trailing `/` = directory. Duplicate filenames auto-numbered (invite-1.ics). |
 
 **Returns:**
@@ -321,7 +328,7 @@ Extract and parse a calendar invite (`.ics`) from an email.
 **Parameters:**
 | Name | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| email_id | string | **Yes** | - | The email ID containing the invite |
+| email_id | string | **Yes** | - | The containing entry ID, or the topic ID for top-level invite metadata from an HTML read |
 | attachment_id | string | No | first calendar part | Use when the email has multiple `.ics` parts |
 
 **Returns:**

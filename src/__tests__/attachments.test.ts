@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { __testing } from "../tools/attachments"
+import { __testing, parseMessageSource } from "../tools/attachments"
 
 const {
   parseHeaders,
@@ -219,5 +219,45 @@ describe("parseIcsDate", () => {
     expect(parseIcsDate("20260513T140000")).toBe("2026-05-13T14:00:00")
     expect(parseIcsDate("20260513")).toBe("2026-05-13")
     expect(parseIcsDate("garbage")).toBe("garbage")
+  })
+})
+
+describe("bounded raw message parsing", () => {
+  test("decodes transfer-encoded text in its declared charset", () => {
+    const message = [
+      "Subject: Meeting",
+      'Content-Type: text/plain; charset="iso-8859-1"',
+      "Content-Transfer-Encoding: quoted-printable",
+      "",
+      "Caf=E9 meeting",
+    ].join("\r\n")
+    expect(parseMessageSource(message).body).toBe("Café meeting")
+  })
+
+  test("limits MIME blocks and nesting", () => {
+    const leaf = "Content-Type: text/plain\n\nAgenda"
+    const boundary = "normal-parts"
+    const tooManyParts = [
+      'Content-Type: multipart/mixed; boundary="normal-parts"',
+      "",
+      ...Array.from({ length: 257 }, () => `--${boundary}\n${leaf}`),
+      `--${boundary}--`,
+    ].join("\n")
+    expect(() => walkMultipart(tooManyParts)).toThrow("part limits")
+
+    const deeplyNested = Array.from({ length: 14 }, (_, index) =>
+      String(index),
+    ).reduce(
+      (part, boundary) =>
+        [
+          `Content-Type: multipart/mixed; boundary="nested-${boundary}"`,
+          "",
+          `--nested-${boundary}`,
+          part,
+          `--nested-${boundary}--`,
+        ].join("\n"),
+      leaf,
+    )
+    expect(() => walkMultipart(deeplyNested)).toThrow("part limits")
   })
 })
