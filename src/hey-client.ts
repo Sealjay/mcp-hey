@@ -11,6 +11,22 @@ import {
 
 const BASE_URL = "https://app.hey.com"
 
+function heyUrl(path: string, base = BASE_URL): URL {
+  const url = new URL(path, base)
+  if (url.origin !== BASE_URL || url.username || url.password) {
+    throw new Error("Request is outside the HEY origin")
+  }
+  return url
+}
+
+function isSignInRedirect(location: string): boolean {
+  try {
+    return heyUrl(location).pathname.includes("/sign_in")
+  } catch {
+    return false
+  }
+}
+
 // Browser-identical headers for Chrome 130 on macOS
 function getBrowserHeaders(session: Session): Record<string, string> {
   return {
@@ -281,7 +297,8 @@ export class HeyClient {
   private async handleResponse(response: Response): Promise<Response> {
     // Check for redirect to sign_in (session expired)
     const location = response.headers.get("location")
-    if (response.status === 302 && location?.includes("/sign_in")) {
+    if (response.status === 302 && location && isSignInRedirect(location)) {
+      await response.body?.cancel().catch(() => {})
       console.error("[mcp-hey] Session expired, refreshing...")
       await this.refreshSession()
       throw new Error("Session expired, please retry")
@@ -290,10 +307,10 @@ export class HeyClient {
   }
 
   async fetch(path: string, options: RequestInit = {}): Promise<Response> {
+    const url = heyUrl(path)
     const session = await this.ensureSession()
-    const url = path.startsWith("http") ? path : `${BASE_URL}${path}`
 
-    const response = await fetchWithRetry(url, {
+    const response = await fetchWithRetry(url.href, {
       ...options,
       headers: {
         ...getBrowserHeaders(session),
@@ -312,60 +329,36 @@ export class HeyClient {
     while (redirectCount < maxRedirects) {
       const response = await this.fetch(currentPath)
 
-      console.error(
-        `[mcp-hey] fetchHtml ${currentPath}: status=${response.status}`,
-      )
-
       // Handle redirects (301, 302, 303, 307, 308)
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location")
-        console.error(`[mcp-hey] Redirect to: ${location}`)
 
         if (!location) {
-          throw new Error(`Redirect without location header for ${currentPath}`)
+          throw new Error("HEY redirect is missing its location")
         }
 
         // Check for auth redirect
-        if (location.includes("/sign_in")) {
+        if (isSignInRedirect(location)) {
           console.error("[mcp-hey] Session expired (redirect to sign_in)")
           await this.refreshSession()
           throw new Error("Session expired, please retry")
         }
 
-        // Follow the redirect
-        // Handle relative URLs
-        if (location.startsWith("/")) {
-          currentPath = location
-        } else if (location.startsWith("http")) {
-          // Absolute URL - extract path
-          const url = new URL(location)
-          if (url.hostname !== "app.hey.com") {
-            throw new Error(
-              `Unexpected redirect to different host: ${location}`,
-            )
-          }
-          currentPath = url.pathname + url.search
-        } else {
-          currentPath = location
-        }
-
+        currentPath = heyUrl(location, heyUrl(currentPath).href).href
         redirectCount++
         continue
       }
 
       // Check for HTTP errors (404, 500, etc.)
       if (!response.ok) {
-        const body = await response.text()
-        console.error(
-          `[mcp-hey] HTTP error body (first 500 chars): ${body.slice(0, 500)}`,
-        )
-        throw new Error(`HTTP ${response.status}: Failed to fetch ${path}`)
+        await response.body?.cancel().catch(() => {})
+        throw new Error(`HTTP ${response.status}: Failed to fetch from HEY`)
       }
 
       return response.text()
     }
 
-    throw new Error(`Too many redirects (${maxRedirects}) for ${path}`)
+    throw new Error(`Too many HEY redirects (${maxRedirects})`)
   }
 
   async getCsrfToken(): Promise<string> {
@@ -413,9 +406,9 @@ export class HeyClient {
     headersFn: (session: Session, token: string) => Record<string, string>,
     csrfToken?: string,
   ): Promise<Response> {
+    const url = heyUrl(path)
     const session = await this.ensureSession()
     const token = csrfToken || (await this.getCsrfToken())
-    const url = `${BASE_URL}${path}`
 
     const headers = headersFn(session, token)
 
@@ -423,7 +416,7 @@ export class HeyClient {
       headers["Content-Type"] = "application/x-www-form-urlencoded"
     }
 
-    const response = await fetchWithRetry(url, {
+    const response = await fetchWithRetry(url.href, {
       method,
       headers,
       body: body?.toString(),

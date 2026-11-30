@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
-import { chmod, rename } from "node:fs/promises"
+import { mkdir, open, rename, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { spawn } from "bun"
 import { AUTH_DIR, DATA_DIR } from "./paths"
@@ -48,36 +49,52 @@ export interface Session {
 
 const REQUIRED_SESSION_COOKIE_NAMES = new Set(["session_token", "_hey_session"])
 
-async function ensureDataDir(): Promise<void> {
-  if (!existsSync(DATA_DIR)) {
-    await Bun.write(join(DATA_DIR, ".gitkeep"), "")
+function isHeyCookie(cookie: Cookie | null): cookie is Cookie {
+  if (
+    typeof cookie?.domain !== "string" ||
+    typeof cookie.name !== "string" ||
+    typeof cookie.value !== "string" ||
+    typeof cookie.path !== "string"
+  ) {
+    return false
   }
+  const domain = cookie.domain.replace(/^\./, "").toLowerCase()
+  return domain === "hey.com" || domain === "app.hey.com"
 }
 
 export async function loadSession(): Promise<Session | null> {
   try {
-    if (!existsSync(COOKIES_PATH)) {
-      return null
-    }
-    const file = Bun.file(COOKIES_PATH)
-    const content = await file.text()
-    return JSON.parse(content) as Session
+    const session = (await Bun.file(COOKIES_PATH).json()) as Session | null
+    if (!Array.isArray(session?.cookies)) return null
+    session.cookies = session.cookies.filter(isHeyCookie)
+    return hasAuthenticatedSessionCookie(session) ? session : null
   } catch {
     return null
   }
 }
 
 export async function saveSession(session: Session): Promise<void> {
-  await ensureDataDir()
-  const tmpPath = `${COOKIES_PATH}.tmp`
-  await Bun.write(tmpPath, JSON.stringify(session, null, 2))
-  // Set permissions before the rename so the final file is never world-readable.
-  await chmod(tmpPath, 0o600)
-  await rename(tmpPath, COOKIES_PATH)
+  await mkdir(DATA_DIR, { recursive: true, mode: 0o700 })
+  const tmpPath = join(DATA_DIR, `hey-cookies.${randomUUID()}.tmp`)
+  const file = await open(tmpPath, "wx", 0o600)
+  try {
+    try {
+      const cookies = session.cookies.filter(isHeyCookie)
+      await file.writeFile(JSON.stringify({ ...session, cookies }, null, 2))
+    } finally {
+      await file.close()
+    }
+    await rename(tmpPath, COOKIES_PATH)
+  } finally {
+    await rm(tmpPath, { force: true })
+  }
 }
 
 export function getCookieHeader(session: Session): string {
-  return session.cookies.map((c) => `${c.name}=${c.value}`).join("; ")
+  return session.cookies
+    .filter(isHeyCookie)
+    .map((cookie) => `${cookie.name}=${cookie.value}`)
+    .join("; ")
 }
 
 export async function validateSession(session: Session): Promise<boolean> {
@@ -113,6 +130,7 @@ export async function validateSession(session: Session): Promise<boolean> {
 export function hasAuthenticatedSessionCookie(session: Session): boolean {
   return session.cookies.some(
     (cookie) =>
+      isHeyCookie(cookie) &&
       REQUIRED_SESSION_COOKIE_NAMES.has(cookie.name) &&
       cookie.value.trim().length > 0,
   )
@@ -185,7 +203,10 @@ async function doEnsureValidSession(): Promise<Session | null> {
   if (session) {
     // Skip validation if session was validated recently
     const timeSinceValidation = Date.now() - session.lastValidated
-    if (timeSinceValidation < VALIDATION_GRACE_PERIOD_MS) {
+    if (
+      timeSinceValidation >= 0 &&
+      timeSinceValidation < VALIDATION_GRACE_PERIOD_MS
+    ) {
       return session
     }
 

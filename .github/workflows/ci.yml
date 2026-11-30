@@ -27,3 +27,4 @@ jobs:
       - run: bun run lint
       - run: bunx tsc --noEmit
       - run: bun test
+      - run: python3 -m unittest discover -s auth

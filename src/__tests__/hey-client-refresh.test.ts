@@ -51,3 +51,25 @@ describe("HeyClient.refreshSession", () => {
     await Promise.all([refreshA, refreshB])
   })
 })
+
+test("rejects off-origin reads and writes before looking up credentials", async () => {
+  let sessionLookups = 0
+  const client = new HeyClient({
+    ensureValidSession: async () => {
+      sessionLookups++
+      return null
+    },
+    loadSession: async () => null,
+    runAuthHelper: async () => false,
+    validateAuthenticatedSession: async () => null,
+  })
+  const externalUrl = "https://example.invalid/imbox"
+
+  await expect(client.fetch(externalUrl)).rejects.toThrow(
+    "outside the HEY origin",
+  )
+  await expect(client.post(externalUrl)).rejects.toThrow(
+    "outside the HEY origin",
+  )
+  expect(sessionLookups).toBe(0)
+})

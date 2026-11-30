@@ -53,6 +53,21 @@ describe("Cookie Header Parsing", () => {
     expect(header).toBe("")
   })
 
+  test("uses only HEY cookies and accepts a normalised parent domain", async () => {
+    const { getCookieHeader, hasAuthenticatedSessionCookie } = await import(
+      "../session"
+    )
+    const unrelated = { ...mockCookies[0], domain: "example.invalid" }
+    const hey = { ...mockCookies[0], domain: ".HEY.COM" }
+
+    expect(getCookieHeader({ ...mockSession, cookies: [unrelated, hey] })).toBe(
+      "_hey_session=test-session-value",
+    )
+    expect(
+      hasAuthenticatedSessionCookie({ ...mockSession, cookies: [unrelated] }),
+    ).toBe(false)
+  })
+
   test("should handle single cookie", async () => {
     const { getCookieHeader } = await import("../session")
 
