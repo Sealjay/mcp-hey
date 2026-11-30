@@ -1,4 +1,8 @@
-export type HeyErrorCode = "rate_limited" | "transient" | "request_failed"
+export type HeyErrorCode =
+  | "rate_limited"
+  | "transient"
+  | "request_failed"
+  | "write_outcome_unknown"
 
 export class HeyError extends Error {
   constructor(
@@ -12,6 +16,9 @@ export class HeyError extends Error {
 }
 
 export function toUserError(err: unknown): string {
+  if (err instanceof HeyError && err.code === "write_outcome_unknown") {
+    return `${err.message}. Check the current state in HEY before trying again.`
+  }
   return err instanceof Error ? err.message : "Unknown error"
 }
 

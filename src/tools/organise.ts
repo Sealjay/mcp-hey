@@ -4,9 +4,9 @@ import type { invalidateForAction as invalidateForActionFn } from "../cache/mess
 import { toUserError } from "../errors"
 import { heyClient } from "../hey-client"
 import {
+  isEndpointMiss,
   organiseResponseToResult,
   tryEndpoints,
-  withCsrfRetry,
 } from "./http-helpers"
 
 export interface OrganiseResult {
@@ -76,8 +76,9 @@ async function setTopicStatus(
 
     if (entryId) {
       const formData = methodOverrideBody("put")
-      const response = await withCsrfRetry(() =>
-        heyClient.post(`/entries/${entryId}/status/${status}`, formData),
+      const response = await heyClient.post(
+        `/entries/${entryId}/status/${status}`,
+        formData,
       )
       return organiseResponseToResult(response, () =>
         invalidateForAction(cacheAction, id),
@@ -88,9 +89,7 @@ async function setTopicStatus(
     if (status === "trashed") {
       const formData = new URLSearchParams()
       formData.append("posting_ids", id)
-      const response = await withCsrfRetry(() =>
-        heyClient.post("/postings/trash", formData),
-      )
+      const response = await heyClient.post("/postings/trash", formData)
       return organiseResponseToResult(response, () =>
         invalidateForAction(cacheAction, id),
       )
@@ -121,17 +120,17 @@ async function moveViaBoxOrFallback(
   try {
     const boxId = await getBoxId(boxKey)
     if (boxId) {
-      const response = await withCsrfRetry(() =>
-        heyClient.post(`/topics/${id}/moves?box_id=${boxId}`),
+      const response = await heyClient.post(
+        `/topics/${id}/moves?box_id=${boxId}`,
       )
-      if (response.ok || response.status === 302) {
+      if (!isEndpointMiss(response)) {
         return organiseResponseToResult(response, () =>
           invalidateForAction(cacheAction, id),
         )
       }
     }
 
-    const response = await withCsrfRetry(fallback)
+    const response = await fallback()
 
     return organiseResponseToResult(response, () =>
       invalidateForAction(cacheAction, id),
@@ -151,7 +150,7 @@ export function setAside(id: string): Promise<OrganiseResult> {
       ],
       async (endpoint) => {
         const post = await heyClient.post(endpoint)
-        if (post.ok || post.status === 302) return post
+        if (!isEndpointMiss(post)) return post
         return heyClient.put(endpoint)
       },
     ),
@@ -188,8 +187,9 @@ async function moveToImbox(
     const formData = new URLSearchParams()
     formData.append("posting_ids", postingId)
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/postings/moves?box_id=${boxId}`, formData),
+    const response = await heyClient.post(
+      `/postings/moves?box_id=${boxId}`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -315,8 +315,9 @@ export async function screenOutById(
     const formData = methodOverrideBody("patch")
     formData.append("status", "denied")
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/clearances/${clearanceId}`, formData),
+    const response = await heyClient.post(
+      `/clearances/${clearanceId}`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -383,11 +384,9 @@ async function screenOutByContactId(
   try {
     const formData = methodOverrideBody("put")
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(
-        `/contacts/${contactId}/clearance?status=denied`,
-        formData,
-      ),
+    const response = await heyClient.post(
+      `/contacts/${contactId}/clearance?status=denied`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -404,9 +403,7 @@ export async function markAsRead(emailId: string): Promise<OrganiseResult> {
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.put(`/entries/${emailId}/read`),
-    )
+    const response = await heyClient.put(`/entries/${emailId}/read`)
 
     return organiseResponseToResult(response, () =>
       updateReadStatus(emailId, true),
@@ -422,9 +419,7 @@ export async function markAsUnread(emailId: string): Promise<OrganiseResult> {
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.delete(`/entries/${emailId}/read`),
-    )
+    const response = await heyClient.delete(`/entries/${emailId}/read`)
 
     return organiseResponseToResult(response, () =>
       updateReadStatus(emailId, false),
@@ -456,9 +451,7 @@ export async function markAsUnseen(topicId: string): Promise<OrganiseResult> {
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/topics/${topicId}/unseen`),
-    )
+    const response = await heyClient.post(`/topics/${topicId}/unseen`)
 
     return organiseResponseToResult(response, () =>
       updateReadStatus(topicId, false),
@@ -484,9 +477,7 @@ export async function markPostingSeen(
     const formData = new URLSearchParams()
     formData.append("posting_ids", postingId)
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post("/postings/seen", formData),
-    )
+    const response = await heyClient.post("/postings/seen", formData)
 
     return organiseResponseToResult(response, () =>
       updateReadStatus(postingId, true),
@@ -513,9 +504,7 @@ export async function markAllSeen(): Promise<OrganiseResult> {
       }
     }
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/boxes/${boxId}/observation`),
-    )
+    const response = await heyClient.post(`/boxes/${boxId}/observation`)
 
     return organiseResponseToResult(response, () => {
       // "Seen" is a tray-level acknowledgement, not a per-entry read state.
@@ -572,9 +561,7 @@ export async function bubbleUp(
 
   try {
     if (slot === "now") {
-      const response = await withCsrfRetry(() =>
-        heyClient.post(`/topics/${topicId}/bubble_up_now`),
-      )
+      const response = await heyClient.post(`/topics/${topicId}/bubble_up_now`)
       return organiseResponseToResult(response, () =>
         invalidateForAction("bubble_up", topicId),
       )
@@ -588,9 +575,7 @@ export async function bubbleUp(
       formData.append("date", date)
     }
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(endpoint, formData),
-    )
+    const response = await heyClient.post(endpoint, formData)
 
     return organiseResponseToResult(response, () =>
       invalidateForAction("bubble_up", topicId),
@@ -608,8 +593,9 @@ export async function popBubble(topicId: string): Promise<OrganiseResult> {
   try {
     const formData = methodOverrideBody("delete")
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/topics/${topicId}/bubble_up`, formData),
+    const response = await heyClient.post(
+      `/topics/${topicId}/bubble_up`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -644,11 +630,9 @@ export async function bubbleUpIfNoReply(
     const formData = new URLSearchParams()
     formData.append("date", date)
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(
-        `/topics/${topicId}/bubble_up?slot=custom&waiting_on=true`,
-        formData,
-      ),
+    const response = await heyClient.post(
+      `/topics/${topicId}/bubble_up?slot=custom&waiting_on=true`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -665,9 +649,7 @@ export async function ignoreThread(postingId: string): Promise<OrganiseResult> {
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/postings/${postingId}/muting`),
-    )
+    const response = await heyClient.post(`/postings/${postingId}/muting`)
 
     return organiseResponseToResult(response, () =>
       invalidateForAction("mute", postingId),
@@ -685,9 +667,7 @@ export async function unignoreThread(
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.delete(`/postings/${postingId}/muting`),
-    )
+    const response = await heyClient.delete(`/postings/${postingId}/muting`)
 
     return organiseResponseToResult(response, () =>
       invalidateForAction("unmute", postingId),
@@ -727,8 +707,9 @@ export async function screenInById(
       formData.append("designation_box_id", boxId)
     }
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/clearances/${clearanceId}`, formData),
+    const response = await heyClient.post(
+      `/clearances/${clearanceId}`,
+      formData,
     )
 
     return organiseResponseToResult(response, () =>
@@ -802,8 +783,8 @@ export async function moveTo(
       }
     }
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/topics/${topicId}/moves?box_id=${boxId}`),
+    const response = await heyClient.post(
+      `/topics/${topicId}/moves?box_id=${boxId}`,
     )
 
     return organiseResponseToResult(response, () =>
@@ -826,10 +807,8 @@ export async function addToCollection(
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.post(
-        `/topics/${topicId}/collecting?collection_id=${collectionId}`,
-      ),
+    const response = await heyClient.post(
+      `/topics/${topicId}/collecting?collection_id=${collectionId}`,
     )
 
     return organiseResponseToResult(response, () =>
@@ -852,10 +831,8 @@ export async function removeFromCollection(
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.delete(
-        `/topics/${topicId}/collecting?collection_id=${collectionId}`,
-      ),
+    const response = await heyClient.delete(
+      `/topics/${topicId}/collecting?collection_id=${collectionId}`,
     )
 
     return organiseResponseToResult(response, () =>
@@ -878,8 +855,8 @@ export async function addLabel(
   }
 
   try {
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/topics/${topicId}/filings?folder_id=${labelId}`),
+    const response = await heyClient.post(
+      `/topics/${topicId}/filings?folder_id=${labelId}`,
     )
 
     return organiseResponseToResult(response, () =>
@@ -938,19 +915,20 @@ export async function removeLabel(
     if (filingId) {
       const formData = methodOverrideBody("delete")
 
-      const response = await withCsrfRetry(() =>
-        heyClient.post(`/topics/${topicId}/filings/${filingId}`, formData),
+      const response = await heyClient.post(
+        `/topics/${topicId}/filings/${filingId}`,
+        formData,
       )
 
-      if (response.ok || response.status === 302) {
+      if (!isEndpointMiss(response)) {
         return organiseResponseToResult(response, () =>
           invalidateForAction("label", topicId),
         )
       }
     }
 
-    const response = await withCsrfRetry(() =>
-      heyClient.delete(`/topics/${topicId}/filings?folder_id=${labelId}`),
+    const response = await heyClient.delete(
+      `/topics/${topicId}/filings?folder_id=${labelId}`,
     )
 
     return organiseResponseToResult(response, () =>
