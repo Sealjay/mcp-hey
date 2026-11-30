@@ -327,20 +327,21 @@ export function cacheEmailDetail(email: EmailDetail): void {
       [email.id, email.body, null, now],
     )
 
-    // Cache attachment metadata
-    if (email.attachments && email.attachments.length > 0) {
-      execute("DELETE FROM attachments WHERE message_id = ?", [email.id])
-      for (const att of email.attachments) {
-        execute(
-          `INSERT OR REPLACE INTO attachments (id, message_id, filename, content_type, size)
-           VALUES (?, ?, ?, ?, ?)`,
-          [att.id, email.id, att.filename, att.mime, att.size],
-        )
-      }
-      execute("UPDATE messages SET has_attachments = 1 WHERE id = ?", [
-        email.id,
-      ])
+    // Replace the metadata as part of the body refresh. A missing source
+    // must not bring back attachment rows from an older, unverified read.
+    execute("DELETE FROM attachments WHERE message_id = ?", [email.id])
+    const attachments = email.attachments ?? []
+    for (const att of attachments) {
+      execute(
+        `INSERT OR REPLACE INTO attachments (id, message_id, filename, content_type, size)
+         VALUES (?, ?, ?, ?, ?)`,
+        [att.id, email.id, att.filename, att.mime, att.size],
+      )
     }
+    execute("UPDATE messages SET has_attachments = ? WHERE id = ?", [
+      attachments.length > 0 ? 1 : 0,
+      email.id,
+    ])
   })
 }
 

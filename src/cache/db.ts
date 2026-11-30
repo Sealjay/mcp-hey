@@ -144,6 +144,12 @@ export function initializeSchema(database: Database): void {
       }
     }
 
+    // Older releases also stored text reads in the HTML body cache.
+    // Keep the data and refresh each body on its next HTML read.
+    if (currentVersion > 0 && currentVersion < 6) {
+      database.exec("UPDATE message_bodies SET stale = 1")
+    }
+
     // Update version
     database
       .query(

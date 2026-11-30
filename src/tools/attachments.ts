@@ -14,8 +14,12 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, isAbsolute, join, resolve } from "node:path"
-import { heyClient } from "../hey-client"
-import { resolveMessageId } from "./read"
+import { fetchMessageSource, resolveMessageId } from "./message-source"
+
+const MAX_MIME_DEPTH = 12
+const MAX_MIME_PARTS = 256
+const MAX_MIME_HEADER_CHARS = 64 * 1024
+const MAX_PLAIN_TEXT_CHARS = 1024 * 1024
 
 export interface AttachmentMeta {
   /** Stable per-message identifier ("part-{n}" indexed from the multipart walk). */
@@ -58,8 +62,6 @@ export interface ParsedCalendarInvite {
 /** Internal: one parsed multipart part with decoded body. */
 interface MimePart {
   headers: Record<string, string>
-  /** Raw (possibly transfer-encoded) body bytes. */
-  rawBody: string
   /** Decoded body bytes as a Uint8Array (after base64/qp decoding). */
   decoded: Uint8Array
   /** Decoded body as UTF-8 text (best-effort) for text/* parts. */
@@ -140,20 +142,21 @@ function base64ToBytes(b64: string): Uint8Array {
 function quotedPrintableToBytes(qp: string): Uint8Array {
   // Soft line breaks: "=\r\n" or "=\n" → drop.
   const folded = qp.replace(/=\r?\n/g, "")
-  const out: number[] = []
+  const out = new Uint8Array(folded.length)
+  let offset = 0
   for (let i = 0; i < folded.length; i++) {
     const ch = folded[i]
     if (ch === "=") {
       const hex = folded.slice(i + 1, i + 3)
       if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
-        out.push(Number.parseInt(hex, 16))
+        out[offset++] = Number.parseInt(hex, 16)
         i += 2
         continue
       }
     }
-    out.push(folded.charCodeAt(i) & 0xff)
+    out[offset++] = folded.charCodeAt(i) & 0xff
   }
-  return new Uint8Array(out)
+  return out.subarray(0, offset)
 }
 
 /**
@@ -163,7 +166,7 @@ function decodePartBody(
   rawBody: string,
   encoding: string | undefined,
 ): Uint8Array {
-  const enc = (encoding || "7bit").toLowerCase()
+  const enc = (encoding || "7bit").trim().toLowerCase()
   if (enc === "base64") return base64ToBytes(rawBody)
   if (enc === "quoted-printable") return quotedPrintableToBytes(rawBody)
   // 7bit / 8bit / binary: take the raw octets as-is.
@@ -180,8 +183,13 @@ function decodePartBody(
  */
 function walkMultipart(rawMessage: string): MimePart[] {
   const parts: MimePart[] = []
+  let blocks = 0
 
-  const walk = (block: string): void => {
+  const walk = (block: string, depth: number): void => {
+    blocks++
+    if (depth > MAX_MIME_DEPTH || blocks > MAX_MIME_PARTS) {
+      throw new Error("HEY message exceeds MIME nesting or part limits")
+    }
     const split = splitHeaderBody(block)
     if (!split) return
     const { headers, body } = split
@@ -190,28 +198,36 @@ function walkMultipart(rawMessage: string): MimePart[] {
     const boundary = getHeaderParam(contentType, "boundary")
 
     if (boundary && /^multipart\//i.test(contentType)) {
-      // Split body on --boundary lines. Discard the preamble before the
-      // first boundary and the epilogue after the closing boundary.
-      const delim = `--${boundary}`
-      const segments = body.split(delim)
-      // segments[0] is preamble, last segment may be "--\r\n..." (closing).
-      for (let i = 1; i < segments.length; i++) {
-        const segment = segments[i]
-        // Closing boundary marker
-        if (segment.startsWith("--")) break
-        // Strip leading CRLF that follows the boundary marker.
-        const cleaned = segment.replace(/^\r?\n/, "").replace(/\r?\n$/, "")
-        walk(cleaned)
+      if (boundary.length > 70) throw new Error("Invalid HEY MIME boundary")
+      const escaped = boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      const delimiter = new RegExp(
+        `^--${escaped}(--)?[ \\t]*(?:\\r?\\n|$)`,
+        "gm",
+      )
+      let partStart: number | undefined
+      for (const match of body.matchAll(delimiter)) {
+        if (partStart !== undefined) {
+          const part = body.slice(partStart, match.index).replace(/\r?\n$/, "")
+          walk(part, depth + 1)
+        }
+        if (match[1]) return
+        partStart = match.index + match[0].length
       }
+      if (partStart !== undefined) walk(body.slice(partStart), depth + 1)
       return
     }
 
-    const decoded = decodePartBody(body, headers["content-transfer-encoding"])
-    const text = bytesToUtf8(decoded)
-    parts.push({ headers, rawBody: body, decoded, text })
+    const encoding = headers["content-transfer-encoding"]
+    const decoded = decodePartBody(body, encoding)
+    const text = /^text\//i.test(contentType)
+      ? /^(base64|quoted-printable)$/i.test(encoding?.trim() ?? "")
+        ? decodeText(decoded, contentType)
+        : body
+      : ""
+    parts.push({ headers, decoded, text })
   }
 
-  walk(rawMessage)
+  walk(rawMessage, 0)
   return parts
 }
 
@@ -233,17 +249,22 @@ function splitHeaderBody(
   }
   if (sepIdx === -1) return null
 
+  if (sepIdx > MAX_MIME_HEADER_CHARS)
+    throw new Error("HEY MIME headers are too large")
   const headerBlock = block.slice(0, sepIdx)
   const body = block.slice(sepIdx + sepLen)
   return { headers: parseHeaders(headerBlock), body }
 }
 
-/** Convert decoded bytes to UTF-8 text, replacing invalid sequences. */
-function bytesToUtf8(bytes: Uint8Array): string {
+/** Decode transfer-encoded text using the declared MIME charset. */
+function decodeText(bytes: Uint8Array, contentType: string): string {
+  const charset = getHeaderParam(contentType, "charset") || "utf-8"
   try {
-    return new TextDecoder("utf-8", { fatal: false }).decode(bytes)
+    return new TextDecoder(
+      charset as ConstructorParameters<typeof TextDecoder>[0],
+    ).decode(bytes)
   } catch {
-    return ""
+    return new TextDecoder().decode(bytes)
   }
 }
 
@@ -389,19 +410,30 @@ function buildAttachmentMeta(
   return { attachments, calendar_invites }
 }
 
-/**
- * Probe attachments from an already-fetched raw MIME string.
- * Returns the same shape as `listAttachmentsForEmail` but without
- * making an additional network request for the `.text` content.
- */
-export function probeAttachmentsFromRaw(
-  raw: string,
-  _emailId: string,
-): {
-  attachments: AttachmentMeta[]
-  calendar_invites: CalendarInviteMeta[]
-} {
-  const { attachmentParts } = walkRawMime(raw)
+/** Inspect one raw source for its plain-text body and per-message part IDs. */
+export function parseMessageSource(raw: string) {
+  const headers = splitHeaderBody(raw)?.headers ?? {}
+  const { parts, attachmentParts } = walkRawMime(raw)
+  const body =
+    parts
+      .find(
+        (part) =>
+          /^text\/plain(?:\s*;|$)/i.test(
+            part.headers["content-type"] || "text/plain",
+          ) &&
+          !isAttachmentPart(part) &&
+          part.text.trim(),
+      )
+      ?.text.trim() ?? ""
+  if (body.length > MAX_PLAIN_TEXT_CHARS) {
+    throw new Error("HEY message body exceeds the plain-text limit")
+  }
+  return { headers, body, ...buildAttachmentMeta(attachmentParts) }
+}
+
+/** Get metadata for a raw message whose identity has already been verified. */
+export async function probeMessageAttachments(messageId: string) {
+  const { attachmentParts } = walkRawMime(await fetchMessageSource(messageId))
   return buildAttachmentMeta(attachmentParts)
 }
 
@@ -415,20 +447,7 @@ async function fetchAndWalkRawMessage(emailId: string): Promise<{
   attachmentParts: Array<{ id: string; index: number; part: MimePart }>
 }> {
   const resolvedId = await resolveMessageId(emailId)
-  const raw = await heyClient.fetchHtml(`/messages/${resolvedId}.text`)
-  return walkRawMime(raw)
-}
-
-/**
- * List attachment metadata for an email. Used by hey_read_email to enrich
- * its response without inlining the binary content.
- */
-export async function listAttachmentsForEmail(emailId: string): Promise<{
-  attachments: AttachmentMeta[]
-  calendar_invites: CalendarInviteMeta[]
-}> {
-  const { attachmentParts } = await fetchAndWalkRawMessage(emailId)
-  return buildAttachmentMeta(attachmentParts)
+  return walkRawMime(await fetchMessageSource(resolvedId))
 }
 
 /**
@@ -456,7 +475,7 @@ export async function downloadAttachment(args: {
 
   const filename = deriveFilename(found.part, found.index)
   const mime = pureMime(found.part.headers["content-type"])
-  const targetPath = resolveSavePath(args.savePath, emailId, filename)
+  const targetPath = resolveSavePath(args.savePath, filename)
 
   await mkdir(dirname(targetPath), { recursive: true })
   await writeFile(targetPath, found.part.decoded)
@@ -488,7 +507,6 @@ function deduplicateFilename(dir: string, filename: string): string {
 
 function resolveSavePath(
   savePath: string | undefined,
-  emailId: string,
   filename: string,
 ): string {
   const home = homedir()
