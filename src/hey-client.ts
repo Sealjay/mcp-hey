@@ -11,7 +11,7 @@ import {
 
 const BASE_URL = "https://app.hey.com"
 
-function heyUrl(path: string, base = BASE_URL): URL {
+export function heyUrl(path: string, base = BASE_URL): URL {
   const url = new URL(path, base)
   if (url.origin !== BASE_URL || url.username || url.password) {
     throw new Error("Request is outside the HEY origin")
@@ -171,70 +171,89 @@ async function backoff(attempt: number): Promise<void> {
   await sleep(baseDelay + jitter)
 }
 
+function isSafeRequest(method = "GET"): boolean {
+  return ["GET", "HEAD"].includes(method.toUpperCase())
+}
+
+async function fetchOnce(url: string, options: RequestInit): Promise<Response> {
+  await waitForRateLimit()
+  const response = await fetch(url, options)
+  const rateLimit = parseRateLimitHeaders(response)
+  if (rateLimit) updateRateLimiter(rateLimit)
+  return response
+}
+
 async function fetchWithRetry(
   url: string,
   options: RequestInit,
-  maxRetries = 3,
 ): Promise<Response> {
-  let lastError: Error | null = null
-  let lastStatus = 0
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  if (!isSafeRequest(options.method)) {
+    if (
+      rateLimiter.remainingQuota === 0 &&
+      rateLimiter.quotaResetTime > Date.now()
+    ) {
+      throw new HeyError(
+        "rate_limited",
+        "HEY rate limit reached before sending the request. Try again after it resets.",
+        429,
+      )
+    }
+    let response: Response
     try {
-      // Proactive rate limiting before request
-      await waitForRateLimit()
+      response = await fetchOnce(url, options)
+    } catch {
+      throw new HeyError(
+        "write_outcome_unknown",
+        "HEY write outcome is unknown after a network error",
+      )
+    }
+    if (response.status >= 500 || response.status === 429) {
+      await response.body?.cancel().catch(() => {})
+      throw new HeyError(
+        "write_outcome_unknown",
+        `HEY write outcome is unknown (HTTP ${response.status})`,
+        response.status,
+      )
+    }
+    return response
+  }
 
-      const response = await fetch(url, options)
-
-      // Check rate limiting from response
-      const rateLimit = parseRateLimitHeaders(response)
-      if (rateLimit) {
-        updateRateLimiter(rateLimit)
-
-        if (rateLimit.remaining === 0 && rateLimit.until) {
-          const waitMs = rateLimit.until * 1000 - Date.now()
-          if (waitMs > 0) {
-            console.error(`[mcp-hey] Rate limited, waiting ${waitMs}ms`)
-            await sleep(waitMs)
-            continue
-          }
-        }
-      }
-
-      // Retry transient HTTP failures. 429 without rate-limit headers falls
-      // here too; 4xx other than 429 are returned for callers to handle.
-      if (response.status >= 500 || response.status === 429) {
-        lastStatus = response.status
-        if (attempt < maxRetries - 1) {
-          console.error(
-            `[mcp-hey] HTTP ${response.status}, retrying (attempt ${attempt + 1}/${maxRetries})`,
-          )
-          await backoff(attempt)
-          continue
-        }
-        throw new HeyError(
-          response.status === 429 ? "rate_limited" : "transient",
-          `Request failed with status ${response.status}`,
-          response.status,
-        )
-      }
-
-      return response
+  const maxAttempts = 3
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let response: Response
+    try {
+      response = await fetchOnce(url, options)
     } catch (err) {
-      if (err instanceof HeyError) throw err
-      lastError = err as Error
+      if (attempt === maxAttempts - 1) throw err
+      await backoff(attempt)
+      continue
+    }
+
+    if (response.status < 500 && response.status !== 429) {
+      return response
+    }
+    await response.body?.cancel().catch(() => {})
+    if (attempt === maxAttempts - 1) {
+      throw new HeyError(
+        response.status === 429 ? "rate_limited" : "transient",
+        `Request failed with status ${response.status}`,
+        response.status,
+      )
+    }
+
+    console.error(
+      `[mcp-hey] HTTP ${response.status}, retrying (attempt ${attempt + 1}/${maxAttempts})`,
+    )
+    const waitMs =
+      response.status === 429 ? rateLimiter.quotaResetTime - Date.now() : 0
+    if (waitMs > 0) {
+      await sleep(waitMs)
+    } else {
       await backoff(attempt)
     }
   }
 
-  if (lastStatus) {
-    throw new HeyError(
-      lastStatus === 429 ? "rate_limited" : "transient",
-      `Request failed with status ${lastStatus}`,
-      lastStatus,
-    )
-  }
-  throw lastError ?? new HeyError("transient", "Request failed after retries")
+  throw new HeyError("transient", "Request failed after retries")
 }
 
 // CSRF token cache TTL (5 minutes)
@@ -294,23 +313,38 @@ export class HeyClient {
     return this.refreshInFlight
   }
 
-  private async handleResponse(response: Response): Promise<Response> {
+  private async handleResponse(
+    response: Response,
+    isWrite: boolean,
+  ): Promise<Response> {
     // Check for redirect to sign_in (session expired)
     const location = response.headers.get("location")
     if (response.status === 302 && location && isSignInRedirect(location)) {
       await response.body?.cancel().catch(() => {})
       console.error("[mcp-hey] Session expired, refreshing...")
       await this.refreshSession()
-      throw new Error("Session expired, please retry")
+      throw new Error(
+        isWrite ? "Session expired" : "Session expired, please retry",
+      )
     }
     return response
+  }
+
+  private async request(url: URL, options: RequestInit): Promise<Response> {
+    const response = await fetchWithRetry(url.href, options)
+    const isWrite = !isSafeRequest(options.method)
+    if (isWrite && response.status === 422) {
+      // 422 can be a validation error. Refresh the token on the next write.
+      this.invalidateCsrfToken()
+    }
+    return this.handleResponse(response, isWrite)
   }
 
   async fetch(path: string, options: RequestInit = {}): Promise<Response> {
     const url = heyUrl(path)
     const session = await this.ensureSession()
 
-    const response = await fetchWithRetry(url.href, {
+    return this.request(url, {
       ...options,
       headers: {
         ...getBrowserHeaders(session),
@@ -318,8 +352,6 @@ export class HeyClient {
       },
       redirect: "manual",
     })
-
-    return this.handleResponse(response)
   }
 
   async fetchHtml(path: string, maxRedirects = 5): Promise<string> {
@@ -416,14 +448,12 @@ export class HeyClient {
       headers["Content-Type"] = "application/x-www-form-urlencoded"
     }
 
-    const response = await fetchWithRetry(url.href, {
+    return this.request(url, {
       method,
       headers,
       body: body?.toString(),
       redirect: "manual",
     })
-
-    return this.handleResponse(response)
   }
 
   async post(

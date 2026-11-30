@@ -1,28 +1,11 @@
 import { HeyError } from "../errors"
-import { heyClient } from "../hey-client"
 import type { OrganiseResult } from "./organise"
 
-/**
- * Run a write request; on a 422 (stale CSRF), invalidate the cached token
- * and retry once. Callers must not pre-fetch the CSRF token — the client
- * will fetch a fresh one on the retry.
- */
-export async function withCsrfRetry(
-  fn: () => Promise<Response>,
-): Promise<Response> {
-  const response = await fn()
-  if (response.status === 422) {
-    heyClient.invalidateCsrfToken()
-    return fn()
-  }
-  return response
+export function isEndpointMiss(response: Response): boolean {
+  return response.status === 404 || response.status === 405
 }
 
-/**
- * Try endpoints in order, returning the first Response whose status is ok
- * or 302. Returns the last Response if none succeed. Throws only if the
- * endpoint list is empty.
- */
+/** Try another endpoint only when HEY could not route the request. */
 export async function tryEndpoints(
   endpoints: string[],
   attempt: (endpoint: string) => Promise<Response>,
@@ -30,7 +13,7 @@ export async function tryEndpoints(
   let last: Response | undefined
   for (const endpoint of endpoints) {
     last = await attempt(endpoint)
-    if (last.ok || last.status === 302) return last
+    if (!isEndpointMiss(last)) return last
   }
   if (!last) {
     throw new HeyError("request_failed", "no endpoints attempted")

@@ -1,7 +1,7 @@
 import { parse as parseHtml } from "node-html-parser"
 import { invalidateForAction } from "../cache"
-import { heyClient } from "../hey-client"
-import { withCsrfRetry } from "./http-helpers"
+import { HeyError, toUserError } from "../errors"
+import { heyClient, heyUrl } from "../hey-client"
 
 // Debug mode - set via environment variable
 const DEBUG = process.env.HEY_MCP_DEBUG === "true"
@@ -23,45 +23,60 @@ function safeInvalidateCache(
 }
 
 interface RedirectClassification {
-  type: "success" | "auth_failure" | "validation_error"
+  type: "success" | "auth_failure" | "validation_error" | "unknown"
   messageId?: string
-  warning?: string
 }
 
-/**
- * Classify a 302 redirect Location header from Hey.com form submissions.
- */
+function getHeyLocation(response: Response): URL | undefined {
+  const location = response.headers.get("location")
+  if (!location) return undefined
+
+  try {
+    return heyUrl(location, response.url || undefined)
+  } catch {
+    return undefined
+  }
+}
+
+/** Classify a HEY form submission redirect using the expected destinations. */
 export function classifyRedirect(response: Response): RedirectClassification {
-  const location = response.headers.get("location") ?? ""
+  const url = getHeyLocation(response)
+  if (!url) return { type: "unknown" }
+  const path = url.pathname.replace(/\/$/, "")
 
-  if (location.includes("/sign_in")) {
-    return { type: "auth_failure" }
-  }
+  if (path === "/sign_in") return { type: "auth_failure" }
 
-  const messageMatch = location.match(/\/messages\/(\d+)/)
-  if (messageMatch) {
-    return { type: "success", messageId: messageMatch[1] }
-  }
-
-  const topicMatch = location.match(/\/topics\/(\d+)/)
-  if (topicMatch) {
-    return { type: "success", messageId: topicMatch[1] }
-  }
-
-  if (location.includes("/imbox") || location.includes("/sent")) {
-    return { type: "success" }
-  }
-
-  if (location.includes("/messages/new") || location.includes("/entries/new")) {
+  if (
+    path === "/messages/new" ||
+    path === "/entries/new" ||
+    /^\/messages\/\d+\/edit$/.test(path) ||
+    (/^\/topics\/\d+$/.test(path) && url.searchParams.has("expanded_draft"))
+  ) {
     return { type: "validation_error" }
   }
 
-  // Unknown redirect - treat as success but log a warning
-  debugLog("Unknown redirect location, treating as success", location)
-  return {
-    type: "success",
-    warning: `Unexpected redirect to: ${location}`,
+  const message = /^\/(?:messages|topics)\/(\d+)$/.exec(path)
+  if (message) return { type: "success", messageId: message[1] }
+  if (path === "/imbox" || path === "/sent") return { type: "success" }
+  return { type: "unknown" }
+}
+
+function checkBeforeRetry(folder: "Drafts" | "Sent and Drafts"): string {
+  return `Check HEY ${folder} before trying again.`
+}
+
+function replyDraftRecovery(draftId: string): string {
+  return `Check HEY Drafts for reply draft ${draftId} before trying again.`
+}
+
+function mailWriteError(
+  error: unknown,
+  folder: "Drafts" | "Sent and Drafts",
+): string {
+  if (error instanceof HeyError && error.code === "write_outcome_unknown") {
+    return `${error.message}. ${checkBeforeRetry(folder)}`
   }
+  return toUserError(error)
 }
 
 interface AccountInfo {
@@ -168,7 +183,6 @@ async function getAccountInfo(): Promise<AccountInfo> {
 
         debugLog("Extracted account info from select", {
           senderId,
-          senderEmail,
           aliasCount: selfEmails.size,
         })
         const accountInfo = { senderId, senderEmail, selfEmails }
@@ -186,10 +200,7 @@ async function getAccountInfo(): Promise<AccountInfo> {
   const legacySenderEmail = senderEmailInput?.getAttribute("value")
 
   if (legacySenderId && legacySenderEmail) {
-    debugLog("Extracted account info from legacy inputs", {
-      senderId: legacySenderId,
-      senderEmail: legacySenderEmail,
-    })
+    debugLog("Extracted account info from legacy inputs")
     const accountInfo = {
       senderId: legacySenderId,
       senderEmail: legacySenderEmail,
@@ -208,10 +219,7 @@ async function getAccountInfo(): Promise<AccountInfo> {
     ?.getAttribute("data-account-email")
 
   if (accountId && accountEmail) {
-    debugLog("Extracted account info from data attributes", {
-      accountId,
-      accountEmail,
-    })
+    debugLog("Extracted account info from data attributes")
     const accountInfo = {
       senderId: accountId,
       senderEmail: accountEmail,
@@ -252,37 +260,43 @@ export interface SendResult {
   error?: string
 }
 
-/**
- * Classify a Hey.com form submission response: 2xx and non-rejecting 302s
- * are success (invalidating the cache for `cacheAction`), an auth-redirect
- * 302 is a session error, a validation-redirect 302 returns `rejectedMessage`,
- * anything else is a generic status-code error.
- */
+/** Report a send as successful only after an accepted response. */
 function handleFormResponse(
   response: Response,
   cacheAction: Parameters<typeof invalidateForAction>[0],
   rejectedMessage: string,
+  replyDraftId?: string,
 ): SendResult {
-  if (response.status >= 200 && response.status < 300) {
+  if (response.ok) {
     safeInvalidateCache(cacheAction)
     return { success: true }
   }
+  const recovery = replyDraftId ? ` ${replyDraftRecovery(replyDraftId)}` : ""
   if (response.status === 302) {
     const classification = classifyRedirect(response)
-
     if (classification.type === "auth_failure") {
-      return { success: false, error: "Session expired, please retry" }
+      return {
+        success: false,
+        error: recovery ? `Session expired.${recovery}` : "Session expired",
+      }
     }
     if (classification.type === "validation_error") {
-      return { success: false, error: rejectedMessage }
+      return { success: false, error: `${rejectedMessage}${recovery}` }
     }
-
-    safeInvalidateCache(cacheAction)
-    return { success: true, messageId: classification.messageId }
+    if (classification.type === "success") {
+      safeInvalidateCache(cacheAction)
+      return { success: true, messageId: classification.messageId }
+    }
+  }
+  if (response.status >= 300 && response.status < 400) {
+    return {
+      success: false,
+      error: `HEY did not confirm the send. ${checkBeforeRetry("Sent and Drafts")}`,
+    }
   }
   return {
     success: false,
-    error: `Request failed with status ${response.status}`,
+    error: `Request failed with status ${response.status}.${recovery}`,
   }
 }
 
@@ -334,9 +348,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendResult> {
     formData.append("message[subject]", subject)
     formData.append("message[content]", body)
 
-    const response = await withCsrfRetry(() =>
-      heyClient.postForm("/messages", formData),
-    )
+    const response = await heyClient.postForm("/messages", formData)
 
     return handleFormResponse(
       response,
@@ -346,7 +358,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendResult> {
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: mailWriteError(err, "Sent and Drafts"),
     }
   }
 }
@@ -455,10 +467,8 @@ export async function forwardEmail(params: ForwardParams): Promise<SendResult> {
     formData.append("message[subject]", subject)
     formData.append("message[content]", fullBody)
 
-    debugLog("Forwarding email", { entryId, to, subject })
-    const response = await withCsrfRetry(() =>
-      heyClient.postForm("/messages", formData),
-    )
+    debugLog("Forwarding email", { entryId, recipientCount: to.length })
+    const response = await heyClient.postForm("/messages", formData)
 
     return handleFormResponse(
       response,
@@ -468,7 +478,7 @@ export async function forwardEmail(params: ForwardParams): Promise<SendResult> {
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: mailWriteError(err, "Sent and Drafts"),
     }
   }
 }
@@ -774,9 +784,7 @@ async function getReplyContext(
 
   debugLog("Reply context", {
     entryId,
-    subject,
-    participantEmails,
-    latestNonSelfSenderEmail,
+    participantCount: participantEmails.length,
     threadEntryCount: threadEntries.length,
   })
   return { entryId, subject, participantEmails, latestNonSelfSenderEmail }
@@ -807,76 +815,13 @@ export async function replyToEmail(params: ReplyParams): Promise<SendResult> {
     }
   }
 
+  let createdDraftId: string | undefined
   try {
     // Fetch account info first - we need the user's email to identify
     // which entries in the thread are theirs vs the other participants'.
     const accountInfo = await getAccountInfo()
     const replyContext = await getReplyContext(threadId, accountInfo.selfEmails)
 
-    // Step 1: Create reply draft via POST to /entries/{entryId}/replies
-    const draftFormData = new URLSearchParams()
-    draftFormData.append("acting_sender_id", accountInfo.senderId)
-    draftFormData.append("message[content]", body)
-    draftFormData.append("message[auto_quoting]", "false")
-
-    debugLog("Step 1: Creating reply draft", {
-      entryId: replyContext.entryId,
-      threadId,
-    })
-    const createResponse = await heyClient.post(
-      `/entries/${replyContext.entryId}/replies`,
-      draftFormData,
-    )
-
-    debugLog("Draft creation response", {
-      status: createResponse.status,
-      location: createResponse.headers.get("location"),
-    })
-
-    // Extract draft ID from redirect Location header
-    // Hey redirects to /topics/{id}?expanded_draft={draftId}
-    let draftId: string | undefined
-    const location = createResponse.headers.get("location") ?? ""
-
-    const draftMatch = location.match(/expanded_draft=(\d+)/)
-    if (draftMatch) {
-      draftId = draftMatch[1]
-    }
-
-    if (!draftId) {
-      const msgMatch = location.match(/\/messages\/(\d+)/)
-      if (msgMatch) {
-        draftId = msgMatch[1]
-      }
-    }
-
-    // Last resort: try the response body
-    if (!draftId) {
-      const responseBody = await createResponse.text()
-      const bodyMatch =
-        responseBody.match(/expanded_draft=(\d+)/) ||
-        responseBody.match(/\/messages\/(\d+)/)
-      if (bodyMatch) {
-        draftId = bodyMatch[1]
-      }
-    }
-
-    if (!draftId) {
-      return {
-        success: false,
-        error:
-          "Reply draft created but could not extract draft ID to send it. Check Hey drafts.",
-      }
-    }
-
-    debugLog("Extracted draft ID", { draftId })
-
-    // Step 2: Send the draft via PATCH /messages/{draftId}
-    // The draft entry ID IS the message ID. Hey's send form uses:
-    //   POST /messages/{id} with _method=patch (Rails method override)
-    //   data-remote="true" data-turbo-frame="_top"
-    // Recipients and subject are NOT pre-populated in the draft.
-    //
     // Recipient policy:
     //   1. If `to` override was passed in, honour it verbatim (mirrors Hey's
     //      web UI, which lets you change the To: line when chasing a thread
@@ -901,6 +846,48 @@ export async function replyToEmail(params: ReplyParams): Promise<SendResult> {
       }
     }
 
+    // Step 1: Create reply draft via POST to /entries/{entryId}/replies
+    const draftFormData = new URLSearchParams()
+    draftFormData.append("acting_sender_id", accountInfo.senderId)
+    draftFormData.append("message[content]", body)
+    draftFormData.append("message[auto_quoting]", "false")
+
+    debugLog("Step 1: Creating reply draft", {
+      entryId: replyContext.entryId,
+      threadId,
+    })
+    const createResponse = await heyClient.post(
+      `/entries/${replyContext.entryId}/replies`,
+      draftFormData,
+    )
+
+    // The documented response identifies the new draft on this exact thread.
+    const location = getHeyLocation(createResponse)
+    const draftIds = location?.searchParams.getAll("expanded_draft") ?? []
+    const draftId = draftIds[0]
+    if (
+      createResponse.status !== 302 ||
+      location?.pathname !== `/topics/${threadId}` ||
+      draftIds.length !== 1 ||
+      !/^\d+$/.test(draftId ?? "")
+    ) {
+      const detail =
+        createResponse.status >= 400 && createResponse.status < 500
+          ? `HEY rejected the reply draft (HTTP ${createResponse.status}).`
+          : "HEY did not confirm the reply draft."
+      return {
+        success: false,
+        error: `${detail} ${checkBeforeRetry("Drafts")}`,
+      }
+    }
+    createdDraftId = draftId
+
+    // Step 2: Send the draft via PATCH /messages/{draftId}
+    // The draft entry ID IS the message ID. Hey's send form uses:
+    //   POST /messages/{id} with _method=patch (Rails method override)
+    //   data-remote="true" data-turbo-frame="_top"
+    // Recipients and subject are NOT pre-populated in the draft.
+    //
     const sendFormData = new URLSearchParams()
     sendFormData.append("_method", "patch")
     sendFormData.append("acting_sender_id", accountInfo.senderId)
@@ -927,43 +914,34 @@ export async function replyToEmail(params: ReplyParams): Promise<SendResult> {
 
     debugLog("Step 2: Sending draft via PATCH", {
       draftId,
-      recipients: recipientEmails,
-      subject: replySubject,
+      recipientCount: recipientEmails.length,
     })
 
-    const sendResponse = await withCsrfRetry(() =>
-      heyClient.postTurbo(`/messages/${draftId}`, sendFormData),
+    const sendResponse = await heyClient.postTurbo(
+      `/messages/${draftId}`,
+      sendFormData,
     )
 
-    debugLog("Send response", {
-      status: sendResponse.status,
-      location: sendResponse.headers.get("location"),
-    })
-
-    if (sendResponse.status >= 200 && sendResponse.status < 300) {
-      safeInvalidateCache("reply")
-      return { success: true, messageId: draftId }
-    }
-
-    if (sendResponse.status === 302) {
-      const classification = classifyRedirect(sendResponse)
-
-      if (classification.type === "auth_failure") {
-        return { success: false, error: "Session expired, please retry" }
-      }
-
-      safeInvalidateCache("reply")
-      return { success: true, messageId: draftId }
-    }
-
-    return {
-      success: false,
-      error: `Reply draft ${draftId} created but send failed with status ${sendResponse.status}. Check Hey drafts.`,
-    }
+    const result = handleFormResponse(
+      sendResponse,
+      "reply",
+      "HEY rejected the reply.",
+      draftId,
+    )
+    return result.success ? { success: true, messageId: draftId } : result
   } catch (err) {
+    const error = mailWriteError(
+      err,
+      createdDraftId ? "Sent and Drafts" : "Drafts",
+    )
+    const uncertain =
+      err instanceof HeyError && err.code === "write_outcome_unknown"
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error:
+        createdDraftId && !uncertain
+          ? `${error}. ${replyDraftRecovery(createdDraftId)}`
+          : error,
     }
   }
 }
@@ -985,6 +963,16 @@ export interface DraftResult {
   success: boolean
   draftId?: string
   error?: string
+}
+
+function draftResponseFailure(response: Response): DraftResult {
+  return {
+    success: false,
+    error:
+      response.status >= 300 && response.status < 400
+        ? `HEY did not confirm the draft change. ${checkBeforeRetry("Drafts")}`
+        : `Request failed with status ${response.status}`,
+  }
 }
 
 function validateDraftFields(fields: DraftFields): string | undefined {
@@ -1036,8 +1024,8 @@ function buildDraftFormData(
  * header — unlike hey_send_email, which redirects with 302.
  */
 export function extractDraftId(response: Response): string | undefined {
-  const location = response.headers.get("location") ?? ""
-  return location.match(/\/messages\/(\d+)/)?.[1]
+  const location = response.ok ? getHeyLocation(response) : undefined
+  return location?.pathname.match(/^\/messages\/(\d+)$/)?.[1]
 }
 
 /**
@@ -1054,24 +1042,23 @@ export async function saveDraft(params: SaveDraftParams): Promise<DraftResult> {
     const accountInfo = await getAccountInfo()
     const formData = buildDraftFormData(params, accountInfo.senderId)
 
-    const response = await withCsrfRetry(() =>
-      heyClient.postTurbo("/messages", formData),
-    )
+    const response = await heyClient.postTurbo("/messages", formData)
 
-    if (!response.ok) {
-      return {
-        success: false,
-        error: `Request failed with status ${response.status}`,
-      }
-    }
+    if (!response.ok) return draftResponseFailure(response)
 
     const draftId = extractDraftId(response)
+    if (!draftId) {
+      return {
+        success: false,
+        error: `HEY did not confirm the new draft ID. ${checkBeforeRetry("Drafts")}`,
+      }
+    }
     safeInvalidateCache("draft")
     return { success: true, draftId }
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: mailWriteError(err, "Drafts"),
     }
   }
 }
@@ -1099,23 +1086,16 @@ export async function editDraft(params: EditDraftParams): Promise<DraftResult> {
     const formData = buildDraftFormData(params, accountInfo.senderId)
     formData.append("_method", "patch")
 
-    const response = await withCsrfRetry(() =>
-      heyClient.postTurbo(`/messages/${draftId}`, formData),
-    )
+    const response = await heyClient.postTurbo(`/messages/${draftId}`, formData)
 
-    if (!response.ok) {
-      return {
-        success: false,
-        error: `Request failed with status ${response.status}`,
-      }
-    }
+    if (!response.ok) return draftResponseFailure(response)
 
     safeInvalidateCache("draft")
     return { success: true, draftId }
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: mailWriteError(err, "Drafts"),
     }
   }
 }
@@ -1130,23 +1110,19 @@ export async function deleteDraft(draftId: string): Promise<DraftResult> {
     const formData = new URLSearchParams()
     formData.append("_method", "delete")
 
-    const response = await withCsrfRetry(() =>
-      heyClient.post(`/entries/drafts/${draftId}`, formData),
+    const response = await heyClient.post(
+      `/entries/drafts/${draftId}`,
+      formData,
     )
 
-    if (!response.ok) {
-      return {
-        success: false,
-        error: `Request failed with status ${response.status}`,
-      }
-    }
+    if (!response.ok) return draftResponseFailure(response)
 
     safeInvalidateCache("draft")
     return { success: true, draftId }
   } catch (err) {
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Unknown error",
+      error: mailWriteError(err, "Drafts"),
     }
   }
 }

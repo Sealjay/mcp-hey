@@ -1,68 +1,9 @@
-import { beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { heyClient } from "../hey-client"
-import {
-  organiseResponseToResult,
-  tryEndpoints,
-  withCsrfRetry,
-} from "../tools/http-helpers"
+import { describe, expect, test } from "bun:test"
+import { organiseResponseToResult, tryEndpoints } from "../tools/http-helpers"
 
 function mockResponse(status: number): Response {
   return new Response(null, { status })
 }
-
-describe("withCsrfRetry", () => {
-  beforeEach(() => {
-    // Reset any prior spies
-    spyOn(heyClient, "invalidateCsrfToken").mockClear()
-  })
-
-  test("returns the response unchanged on success", async () => {
-    const fn = () => Promise.resolve(mockResponse(200))
-    const response = await withCsrfRetry(fn)
-    expect(response.status).toBe(200)
-  })
-
-  test("invalidates the CSRF token and retries once on 422", async () => {
-    const invalidate = spyOn(heyClient, "invalidateCsrfToken").mockReturnValue()
-    let calls = 0
-    const fn = () => {
-      calls++
-      return Promise.resolve(mockResponse(calls === 1 ? 422 : 200))
-    }
-
-    const response = await withCsrfRetry(fn)
-    expect(response.status).toBe(200)
-    expect(calls).toBe(2)
-    expect(invalidate).toHaveBeenCalledTimes(1)
-  })
-
-  test("does not retry a second time if the retry also returns 422", async () => {
-    spyOn(heyClient, "invalidateCsrfToken").mockReturnValue()
-    let calls = 0
-    const fn = () => {
-      calls++
-      return Promise.resolve(mockResponse(422))
-    }
-
-    const response = await withCsrfRetry(fn)
-    expect(response.status).toBe(422)
-    expect(calls).toBe(2)
-  })
-
-  test("does not retry on non-422 statuses", async () => {
-    const invalidate = spyOn(heyClient, "invalidateCsrfToken").mockReturnValue()
-    let calls = 0
-    const fn = () => {
-      calls++
-      return Promise.resolve(mockResponse(500))
-    }
-
-    const response = await withCsrfRetry(fn)
-    expect(response.status).toBe(500)
-    expect(calls).toBe(1)
-    expect(invalidate).not.toHaveBeenCalled()
-  })
-})
 
 describe("tryEndpoints", () => {
   test("returns the first response whose status is ok", async () => {
@@ -94,6 +35,20 @@ describe("tryEndpoints", () => {
     expect(response.status).toBe(404)
     expect(calls).toEqual(["/a", "/b"])
   })
+
+  test.each([403, 422, 429, 500])(
+    "stops after a response with status %i",
+    async (status) => {
+      const calls: string[] = []
+      const response = await tryEndpoints(["/a", "/b"], (endpoint) => {
+        calls.push(endpoint)
+        return Promise.resolve(mockResponse(status))
+      })
+
+      expect(response.status).toBe(status)
+      expect(calls).toEqual(["/a"])
+    },
+  )
 
   test("throws if the endpoint list is empty", async () => {
     await expect(

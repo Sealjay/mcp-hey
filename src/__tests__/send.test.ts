@@ -1,12 +1,16 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { parse as parseHtml } from "node-html-parser"
+import { HeyError } from "../errors"
+import { heyClient } from "../hey-client"
 import {
   classifyRedirect,
   extractDraftId,
   extractThreadEntries,
   findLatestNonSelfSender,
   type ReplyContext,
+  replyToEmail,
   resolveReplyRecipients,
+  sendEmail,
   type ThreadEntry,
 } from "../tools/send"
 
@@ -57,16 +61,20 @@ describe("classifyRedirect", () => {
     expect(result.type).toBe("validation_error")
   })
 
-  test("should treat unknown redirect as success with warning", () => {
-    const result = classifyRedirect(mockResponse(302, "/some/unknown/path"))
-    expect(result.type).toBe("success")
-    expect(result.warning).toContain("/some/unknown/path")
-  })
+  test.each(["/some/unknown/path", "https://example.invalid/sent", undefined])(
+    "reports an unrecognised redirect to %s as unknown",
+    (location) => {
+      expect(classifyRedirect(mockResponse(302, location))).toEqual({
+        type: "unknown",
+      })
+    },
+  )
 
-  test("should handle missing location header", () => {
-    const result = classifyRedirect(mockResponse(302))
-    expect(result.type).toBe("success")
-    expect(result.warning).toBeDefined()
+  test("recognises an open draft after submission as a validation failure", () => {
+    expect(
+      classifyRedirect(mockResponse(302, "/topics/123?expanded_draft=456"))
+        .type,
+    ).toBe("validation_error")
   })
 })
 
@@ -84,6 +92,118 @@ describe("extractDraftId", () => {
   test("should return undefined for a non-matching Location header", () => {
     const id = extractDraftId(mockResponse(204, "/imbox"))
     expect(id).toBeUndefined()
+  })
+})
+
+describe("mail delivery confirmation", () => {
+  const params = {
+    threadId: "123",
+    to: ["recipient@example.com"],
+    body: "Fixture reply",
+  }
+
+  function mockPages() {
+    return spyOn(heyClient, "fetchHtml").mockImplementation(async (path) => {
+      if (path === "/messages/new") {
+        return '<select name="acting_sender_id"><option value="1" selected>self@example.com</option></select>'
+      }
+      if (path === "/topics/123") {
+        return '<title>Subject - Hey</title><form action="/entries/456/replies"></form>'
+      }
+      throw new Error("Unexpected fixture page")
+    })
+  }
+
+  test.each([
+    { status: 422, location: "/topics/123?expanded_draft=789" },
+    { status: 302, location: "/topics/456?expanded_draft=789" },
+  ])(
+    "stops if draft creation is unconfirmed ($status $location)",
+    async ({ status, location }) => {
+      const pages = mockPages()
+      const create = spyOn(heyClient, "post").mockResolvedValue(
+        mockResponse(status, location),
+      )
+      const deliver = spyOn(heyClient, "postTurbo").mockResolvedValue(
+        mockResponse(200),
+      )
+      try {
+        const result = await replyToEmail(params)
+
+        expect(result.success).toBe(false)
+        expect(result.error).toContain("Check HEY Drafts")
+        expect(create).toHaveBeenCalledTimes(1)
+        expect(deliver).not.toHaveBeenCalled()
+      } finally {
+        pages.mockRestore()
+        create.mockRestore()
+        deliver.mockRestore()
+      }
+    },
+  )
+
+  test("reports a validation redirect as a rejected reply", async () => {
+    const pages = mockPages()
+    const create = spyOn(heyClient, "post").mockResolvedValue(
+      mockResponse(302, "/topics/123?expanded_draft=789"),
+    )
+    const deliver = spyOn(heyClient, "postTurbo").mockResolvedValue(
+      mockResponse(302, "/messages/new"),
+    )
+    try {
+      const result = await replyToEmail(params)
+
+      expect(result.success).toBe(false)
+      expect(result.error).toContain("HEY rejected the reply")
+      expect(result.error).toContain("Check HEY Drafts for reply draft 789")
+      expect(deliver).toHaveBeenCalledTimes(1)
+      expect(deliver.mock.calls[0]?.[0]).toBe("/messages/789")
+    } finally {
+      pages.mockRestore()
+      create.mockRestore()
+      deliver.mockRestore()
+    }
+  })
+
+  test.each([422, 302])(
+    "identifies the existing draft when the reply fails after HTTP %i",
+    async (status) => {
+      const pages = mockPages()
+      const create = spyOn(heyClient, "post").mockResolvedValue(
+        mockResponse(302, "/topics/123?expanded_draft=789"),
+      )
+      const deliver = spyOn(heyClient, "postTurbo").mockResolvedValue(
+        mockResponse(status, status === 302 ? "/sign_in" : undefined),
+      )
+      try {
+        const result = await replyToEmail(params)
+
+        expect(result.success).toBe(false)
+        expect(result.error).toContain("Check HEY Drafts for reply draft 789")
+        expect(deliver).toHaveBeenCalledTimes(1)
+      } finally {
+        pages.mockRestore()
+        create.mockRestore()
+        deliver.mockRestore()
+      }
+    },
+  )
+
+  test("guides the caller to Sent and Drafts after an uncertain send", async () => {
+    const pages = mockPages()
+    const submit = spyOn(heyClient, "postForm").mockRejectedValue(
+      new HeyError("write_outcome_unknown", "HEY write outcome is unknown"),
+    )
+    try {
+      const result = await sendEmail({ ...params, subject: "Fixture" })
+
+      expect(result.success).toBe(false)
+      expect(result.error).toContain("Check HEY Sent and Drafts")
+      expect(submit).toHaveBeenCalledTimes(1)
+    } finally {
+      pages.mockRestore()
+      submit.mockRestore()
+    }
   })
 })
 
