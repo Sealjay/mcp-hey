@@ -247,6 +247,7 @@ function walkMultipart(rawMessage: string, readableText: boolean) {
   const walk = (
     block: string,
     depth: number,
+    isDigestChild = false,
   ): MimeBodySelection | undefined => {
     blocks++
     if (depth > MAX_MIME_DEPTH || blocks > MAX_MIME_PARTS) {
@@ -256,6 +257,9 @@ function walkMultipart(rawMessage: string, readableText: boolean) {
     if (!split) return undefined
     const { headers, body } = split
 
+    if (isDigestChild && !headers["content-type"]) {
+      headers["content-type"] = "message/rfc822"
+    }
     const contentType = headers["content-type"] || "text/plain"
     const boundary = getHeaderParam(contentType, "boundary")
     const type = pureMime(contentType)
@@ -271,6 +275,7 @@ function walkMultipart(rawMessage: string, readableText: boolean) {
         "gm",
       )
       const related = type === "multipart/related"
+      const digest = type === "multipart/digest"
       const rootId =
         related && readableText
           ? normaliseContentId(getHeaderParam(contentType, "start"))
@@ -279,7 +284,7 @@ function walkMultipart(rawMessage: string, readableText: boolean) {
       let childIndex = 0
       let hasParsedChild = false
       const visitChild = (part: string) => {
-        const child = walk(part, depth + 1)
+        const child = walk(part, depth + 1, digest)
         hasParsedChild ||= child !== undefined
         const isRoot = rootId ? child?.contentId === rootId : childIndex === 0
         childIndex++
@@ -346,6 +351,10 @@ function walkMultipart(rawMessage: string, readableText: boolean) {
 function splitHeaderBody(
   block: string,
 ): { headers: Record<string, string>; body: string } | null {
+  // An empty header area begins with the separating line break.
+  if (block.startsWith("\r\n")) return { headers: {}, body: block.slice(2) }
+  if (block.startsWith("\n")) return { headers: {}, body: block.slice(1) }
+
   // Headers and body are separated by a blank line (CRLF CRLF or LF LF).
   const sepCrlf = block.indexOf("\r\n\r\n")
   const sepLf = block.indexOf("\n\n")

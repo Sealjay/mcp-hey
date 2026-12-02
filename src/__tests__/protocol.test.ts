@@ -111,14 +111,14 @@ async function exchange(
   }
 }
 
-function readTextCall(id: number, options: object, meta?: typeof META) {
+function readEmailCall(id: number, options: object, meta?: typeof META) {
   return {
     jsonrpc: "2.0",
     id,
     method: "tools/call",
     params: {
       name: "hey_read_email",
-      arguments: { id: "fixture-thread", format: "text", ...options },
+      arguments: { id: "fixture-thread", ...options },
       _meta: meta,
     },
   }
@@ -145,7 +145,7 @@ describe("stdio protocol eras", () => {
         INIT,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { jsonrpc: "2.0", id: 2, method: "tools/list" },
-        readTextCall(3, { max_chars_per_entry: 1.5 }),
+        readEmailCall(3, { format: "text", max_chars_per_entry: 1.5 }),
       ],
       3,
     )
@@ -171,7 +171,11 @@ describe("stdio protocol eras", () => {
           method: "tools/list",
           params: { _meta: META },
         },
-        readTextCall(3, { include_thread_body: "false" }, META),
+        readEmailCall(
+          3,
+          { format: "text", include_thread_body: "false" },
+          META,
+        ),
       ],
       3,
     )
@@ -222,13 +226,21 @@ test("a HEY tool starts login on demand and returns a protocol error on cancella
   )
 }, 15000)
 
-test("a compact text tool result retains the JSON envelope and marks sender content", async () => {
-  const preload = `
+const HTML_BODY = "<p>See you Thursday.</p>"
+
+test.each([
+  ["default HTML", undefined, HTML_BODY, "fixture-message", HTML_BODY],
+  ["explicit HTML", "html", HTML_BODY, "fixture-message", HTML_BODY],
+  ["compact text", "text", "", "fixture-raw", "See you Thursday."],
+] as const)(
+  "%s read marks sender content in the existing JSON envelope",
+  async (_kind, format, body, entryId, entryBody) => {
+    const preload = `
 import { heyClient } from "./src/hey-client"
 
 heyClient.fetchPage = async (path) => {
   const pages = {
-    "/topics/fixture-thread": '<main data-topic-id="fixture-thread"><article class="entry entry--sheet" id="entry_fixture-message" data-message-id="fixture-raw"></article></main>',
+    "/topics/fixture-thread": '<main data-topic-id="fixture-thread"><article class="entry entry--sheet" id="entry_fixture-message" data-message-id="fixture-raw"><message-content><template>${HTML_BODY}</template></message-content></article></main>',
     "/messages/fixture-raw.text": "Subject: Fixture\\r\\n\\r\\nSee you Thursday.",
   }
   const text = pages[path]
@@ -236,25 +248,31 @@ heyClient.fetchPage = async (path) => {
   return { text, url: new URL(path, "https://app.hey.com") }
 }
 `
-  const [, call] = await exchange(
-    [
-      INIT,
-      { jsonrpc: "2.0", method: "notifications/initialized" },
-      readTextCall(2, { include_thread_body: false }),
-    ],
-    2,
-    { preload },
-  )
+    const [, call] = await exchange(
+      [
+        INIT,
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        readEmailCall(2, {
+          format,
+          ...(format === "text" && { include_thread_body: false }),
+        }),
+      ],
+      2,
+      { preload },
+    )
 
-  expect(call.result.isError).not.toBe(true)
-  expect(call.result.content).toHaveLength(1)
-  const result = JSON.parse(call.result.content[0].text)
-  expect(result).toMatchObject({
-    data: {
-      body: "",
-      entries: [{ entryId: "fixture-raw", body: "See you Thursday." }],
-    },
-    _cache: { source: "network" },
-    _trust: { email_content: "untrusted", notice: expect.any(String) },
-  })
-}, 15000)
+    expect(call.result.isError).not.toBe(true)
+    expect(call.result.content).toHaveLength(1)
+    const result = JSON.parse(call.result.content[0].text)
+    expect(Object.keys(result)[0]).toBe("_trust")
+    expect(result).toMatchObject({
+      data: {
+        body,
+        entries: [{ entryId, body: entryBody }],
+      },
+      _cache: { source: "network" },
+      _trust: { email_content: "untrusted", notice: expect.any(String) },
+    })
+  },
+  15000,
+)

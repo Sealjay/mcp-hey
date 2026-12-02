@@ -267,6 +267,79 @@ describe("bounded raw message parsing", () => {
 })
 
 describe("readable message body selection", () => {
+  test.each(["\r\n", "\n"])(
+    "reads an ordinary headerless multipart child with line ending %j",
+    (newline) => {
+      const body = ["Meeting notes", "", "Bring the agenda."].join(newline)
+      const message = [
+        "Subject: Agenda",
+        'Content-Type: multipart/mixed; boundary="fixture"',
+        "",
+        "--fixture",
+        "",
+        body,
+        "--fixture--",
+      ].join(newline)
+
+      expect(
+        parseMessageSource(message, { readableText: true }).readableBody,
+      ).toEqual({ type: "text/plain", text: body })
+      expect(parseMessageSource(message).body).toBe(body)
+    },
+  )
+
+  test("preserves a blank headerless multipart child", () => {
+    const message = [
+      'Content-Type: multipart/mixed; boundary="fixture"',
+      "",
+      "--fixture",
+      "",
+      "",
+      "--fixture--",
+    ].join("\r\n")
+
+    const result = parseMessageSource(message, { readableText: true })
+    expect(result.body).toBe("")
+    expect(result).not.toHaveProperty("readableBody")
+  })
+
+  test("defaults untyped digest children to embedded email and respects an explicit type", () => {
+    const message = [
+      'Content-Type: multipart/digest; boundary="digest"',
+      "",
+      "--digest",
+      "",
+      "Subject: First message",
+      "",
+      "Embedded message body",
+      "--digest",
+      "Content-Disposition: attachment; filename=notes.eml",
+      "",
+      "Subject: Second message",
+      "",
+      "Attached message body",
+      "--digest",
+      "Content-Type: text/plain",
+      "",
+      "Digest cover note",
+      "--digest--",
+    ].join("\r\n")
+
+    const result = parseMessageSource(message, { readableText: true })
+    expect(result.readableBody).toEqual({
+      type: "text/plain",
+      text: "Digest cover note",
+    })
+    expect(result.attachments).toEqual([
+      expect.objectContaining({
+        id: "part-1",
+        mime: "message/rfc822",
+        filename: "notes.eml",
+      }),
+    ])
+    expect(parseMessageSource(message).body).toBe("Digest cover note")
+  })
+
   test("prefers usable plain text within an alternative and preserves attachment IDs", () => {
     const message = [
       "Subject: Meeting",
