@@ -33,7 +33,7 @@ type Reply = { result: any }
 async function exchange(
   messages: object[],
   replies: number,
-  auth = false,
+  { auth = false, preload }: { auth?: boolean; preload?: string } = {},
 ): Promise<Reply[]> {
   const project = mkdtempSync(join(tmpdir(), "mcp-hey-protocol-"))
   try {
@@ -55,17 +55,21 @@ async function exchange(
       'import sys\nprint("unexpected helper stdout")\nprint("fixture auth helper started", file=sys.stderr)\nsys.exit(1)\n',
     )
 
-    const proc = Bun.spawn(
-      [process.execPath, "run", join(project, "src/index.ts")],
-      {
-        cwd: project,
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 5000,
-        killSignal: "SIGKILL",
-      },
-    )
+    const entry = join(project, "src/index.ts")
+    const script = preload
+      ? ["run", "--preload", join(project, "fixture.ts"), entry]
+      : ["run", entry]
+    if (preload) writeFileSync(join(project, "fixture.ts"), preload)
+
+    const proc = Bun.spawn([process.execPath, ...script], {
+      cwd: project,
+      env: { ...process.env, HEY_SENDER_GROUPS: "off" },
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 5000,
+      killSignal: "SIGKILL",
+    })
     const diagnostics = new Response(proc.stderr).text()
     const out: Reply[] = []
     const decoder = new TextDecoder()
@@ -107,22 +111,53 @@ async function exchange(
   }
 }
 
+function readTextCall(id: number, options: object, meta?: typeof META) {
+  return {
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: {
+      name: "hey_read_email",
+      arguments: { id: "fixture-thread", format: "text", ...options },
+      _meta: meta,
+    },
+  }
+}
+
+function expectTextReadOptions(result: Reply["result"]) {
+  const tool = result.tools.find(
+    (candidate: { name: string }) => candidate.name === "hey_read_email",
+  )
+  expect(tool?.inputSchema.properties).toMatchObject({
+    format: { enum: ["html", "text"] },
+    max_entries: { type: "integer", minimum: 1, maximum: 100 },
+    max_chars_per_entry: { type: "integer", minimum: 1, maximum: 10000 },
+    max_chars_total: { type: "integer", minimum: 1, maximum: 50000 },
+    keep_quoted: { type: "boolean" },
+    include_thread_body: { type: "boolean" },
+  })
+}
+
 describe("stdio protocol eras", () => {
-  test("2025 initialize then tools/list", async () => {
-    const [init, list] = await exchange(
+  test("2025 initializes, lists tools and validates text limits before sign-in", async () => {
+    const [init, list, call] = await exchange(
       [
         INIT,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { jsonrpc: "2.0", id: 2, method: "tools/list" },
+        readTextCall(3, { max_chars_per_entry: 1.5 }),
       ],
-      2,
+      3,
     )
     expect(init.result.protocolVersion).toBe("2025-06-18")
     expect(list.result.tools.length).toBeGreaterThan(30)
+    expectTextReadOptions(list.result)
+    expect(call.result.isError).toBe(true)
+    expect(call.result.content[0].text).toContain("max_chars_per_entry")
   }, 15000)
 
-  test("2026-07-28 server/discover then tools/list, no initialize", async () => {
-    const [discover, list] = await exchange(
+  test("2026-07-28 discovers tools and validates compact options before sign-in", async () => {
+    const [discover, list, call] = await exchange(
       [
         {
           jsonrpc: "2.0",
@@ -136,12 +171,16 @@ describe("stdio protocol eras", () => {
           method: "tools/list",
           params: { _meta: META },
         },
+        readTextCall(3, { include_thread_body: "false" }, META),
       ],
-      2,
+      3,
     )
     expect(discover.result.supportedVersions).toContain("2026-07-28")
     expect(list.result.resultType).toBe("complete")
     expect(list.result.tools.length).toBeGreaterThan(30)
+    expectTextReadOptions(list.result)
+    expect(call.result.isError).toBe(true)
+    expect(call.result.content[0].text).toContain("include_thread_body")
   }, 15000)
 
   test("probe with server/discover, then fall back to initialize", async () => {
@@ -174,11 +213,48 @@ test("a HEY tool starts login on demand and returns a protocol error on cancella
       },
     ],
     2,
-    true,
+    { auth: true },
   )
 
   expect(result.result.isError).toBe(true)
   expect(result.result.content[0].text).toContain(
     "Failed to authenticate with Hey.com",
   )
+}, 15000)
+
+test("a compact text tool result retains the JSON envelope and marks sender content", async () => {
+  const preload = `
+import { heyClient } from "./src/hey-client"
+
+heyClient.fetchPage = async (path) => {
+  const pages = {
+    "/topics/fixture-thread": '<main data-topic-id="fixture-thread"><article class="entry entry--sheet" id="entry_fixture-message" data-message-id="fixture-raw"></article></main>',
+    "/messages/fixture-raw.text": "Subject: Fixture\\r\\n\\r\\nSee you Thursday.",
+  }
+  const text = pages[path]
+  if (text === undefined) throw new Error("Unexpected fixture request")
+  return { text, url: new URL(path, "https://app.hey.com") }
+}
+`
+  const [, call] = await exchange(
+    [
+      INIT,
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      readTextCall(2, { include_thread_body: false }),
+    ],
+    2,
+    { preload },
+  )
+
+  expect(call.result.isError).not.toBe(true)
+  expect(call.result.content).toHaveLength(1)
+  const result = JSON.parse(call.result.content[0].text)
+  expect(result).toMatchObject({
+    data: {
+      body: "",
+      entries: [{ entryId: "fixture-raw", body: "See you Thursday." }],
+    },
+    _cache: { source: "network" },
+    _trust: { email_content: "untrusted", notice: expect.any(String) },
+  })
 }, 15000)

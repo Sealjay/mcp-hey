@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { __testing, parseMessageSource } from "../tools/attachments"
+import {
+  __testing,
+  decodeDisplayHeader,
+  parseMessageSource,
+} from "../tools/attachments"
 
 const {
   parseHeaders,
@@ -259,5 +263,190 @@ describe("bounded raw message parsing", () => {
       leaf,
     )
     expect(() => walkMultipart(deeplyNested)).toThrow("part limits")
+  })
+})
+
+describe("readable message body selection", () => {
+  test("prefers usable plain text within an alternative and preserves attachment IDs", () => {
+    const message = [
+      "Subject: Meeting",
+      'Content-Type: multipart/alternative; boundary="MixedCase"',
+      "",
+      "This is the preamble.",
+      "--MixedCase",
+      "Content-Type: text/html",
+      "",
+      "<p>Alternate meeting details</p>",
+      "--MixedCase",
+      'Content-Type: text/plain; charset="iso-8859-1"',
+      "Content-Transfer-Encoding: quoted-printable",
+      "",
+      "Caf=E9 meeting",
+      "--MixedCase",
+      "Content-Type: text/plain",
+      'Content-Disposition: attachment; filename="notes.txt"',
+      "",
+      "Notes attachment",
+      "--MixedCase--",
+      "This is the epilogue.",
+    ].join("\r\n")
+
+    const legacy = parseMessageSource(message)
+    const readable = parseMessageSource(message, { readableText: true })
+    expect(readable.readableBody).toEqual({
+      type: "text/plain",
+      text: "Café meeting",
+    })
+    expect(readable.attachments).toEqual(legacy.attachments)
+    expect(readable.attachments[0]?.id).toBe("part-1")
+    expect(legacy).not.toHaveProperty("readableBody")
+  })
+
+  test("uses the first usable part in a mixed container", () => {
+    const message = [
+      "Subject: Meeting",
+      'Content-Type: multipart/mixed; boundary="mixed"',
+      "",
+      "--mixed",
+      "Content-Type: text/html",
+      "",
+      "<p>Meeting details</p>",
+      "--mixed",
+      "Content-Type: text/plain",
+      "",
+      "Additional notes",
+      "--mixed--",
+    ].join("\n")
+
+    expect(
+      parseMessageSource(message, { readableText: true }).readableBody,
+    ).toEqual({
+      type: "text/html",
+      text: "<p>Meeting details</p>",
+    })
+    expect(parseMessageSource(message).body).toBe("Additional notes")
+  })
+
+  test("falls back to HTML when the plain alternative is blank", () => {
+    const message = [
+      "Subject: Meeting",
+      'Content-Type: multipart/alternative; boundary="alt"',
+      "",
+      "--alt",
+      "Content-Type: text/plain",
+      "",
+      " ",
+      "--alt",
+      "Content-Type: text/html",
+      "",
+      "<p>Meeting details</p>",
+      "--alt--",
+    ].join("\n")
+
+    expect(
+      parseMessageSource(message, { readableText: true }).readableBody,
+    ).toEqual({
+      type: "text/html",
+      text: "<p>Meeting details</p>",
+    })
+  })
+
+  test("selects the related root by Content-ID, or the first child when start is absent", () => {
+    const message = [
+      "Subject: Meeting",
+      'Content-Type: multipart/related; boundary="related"; start="<body@example.com>"',
+      "",
+      "--related",
+      "Content-Type: text/plain",
+      "Content-ID: <resource@example.com>",
+      "",
+      "Resource text",
+      "--related",
+      "Content-Type: text/html",
+      "Content-ID: <body@example.com>",
+      "",
+      "<p>Meeting details</p>",
+      "--related--",
+    ].join("\n")
+
+    expect(
+      parseMessageSource(message, { readableText: true }).readableBody,
+    ).toEqual({
+      type: "text/html",
+      text: "<p>Meeting details</p>",
+    })
+    expect(
+      parseMessageSource(message.replace('; start="<body@example.com>"', ""), {
+        readableText: true,
+      }).readableBody,
+    ).toEqual({
+      type: "text/plain",
+      text: "Resource text",
+    })
+  })
+
+  test.each([
+    "Content-Type: multipart/mixed\n\nMissing boundary header",
+    'Content-Type: multipart/mixed; boundary="boundary"\n\nPreamble only',
+    'Content-Type: multipart/mixed; boundary="boundary"\n\n--boundary--',
+    'Content-Type: multipart/mixed; boundary="boundary"\n\n--boundary\nIncomplete part\n--boundary--',
+    'Content-Type: multipart/mixed; boundary="boundary"\n\n--boundary\nContent-Type: multipart/alternative; boundary="inner"\n\nPreamble only\n--boundary--',
+  ])(
+    "rejects unreadable multipart sources only in readable mode",
+    (message) => {
+      expect(() => parseMessageSource(message, { readableText: true })).toThrow(
+        "Malformed HEY message source",
+      )
+      expect(parseMessageSource(message).body).toBe("")
+    },
+  )
+
+  test("preserves a valid empty message", () => {
+    const source = "Subject: Empty reply\r\nContent-Type: text/plain\r\n\r\n"
+    expect(
+      parseMessageSource(source, { readableText: true }),
+    ).not.toHaveProperty("readableBody")
+  })
+
+  test("distinguishes a valid attachment-only message from a malformed source", () => {
+    const source = [
+      "Subject: Meeting invite",
+      "Content-Type: text/calendar",
+      "",
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "SUMMARY:Meeting",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\n")
+    const readable = parseMessageSource(source, { readableText: true })
+    expect(readable).not.toHaveProperty("readableBody")
+    expect(readable.calendar_invites[0]).toMatchObject({
+      id: "part-1",
+      summary: "Meeting",
+    })
+    expect(() =>
+      parseMessageSource("Subject: Incomplete", { readableText: true }),
+    ).toThrow("Malformed HEY message source")
+  })
+})
+
+describe("decodeDisplayHeader", () => {
+  test("decodes declared charsets and joins adjacent encoded words", () => {
+    expect(
+      decodeDisplayHeader("Notes =?iso-8859-1?Q?Caf=E9?= \t=?utf-8?B?4piV?="),
+    ).toBe("Notes Café☕")
+  })
+
+  test("preserves unsupported charsets, malformed words and ordinary text", () => {
+    const input =
+      "Agenda =?utf-8?Q?broken=XY?= =?unsupported?B?SGV5?= =?utf-8?B?1A==?= ordinary"
+    expect(decodeDisplayHeader(input)).toBe(input)
+    expect(decodeDisplayHeader("richard@example.com")).toBe(
+      "richard@example.com",
+    )
+    expect(decodeDisplayHeader("Unseparated=?utf-8?Q?word?=")).toBe(
+      "Unseparated=?utf-8?Q?word?=",
+    )
   })
 })

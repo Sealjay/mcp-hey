@@ -17,6 +17,7 @@ import { heyClient } from "../hey-client"
 import {
   type AttachmentMeta,
   type CalendarInviteMeta,
+  decodeDisplayHeader,
   parseMessageSource,
   probeMessageAttachments,
 } from "./attachments"
@@ -25,6 +26,8 @@ import {
   findMessagePage,
   messageIdsForPage,
 } from "./message-source"
+
+import { clipMessageText, renderMessageText } from "./text-extract"
 
 export interface Email {
   id: string // Primary ID (topic ID when available, otherwise best available)
@@ -68,6 +71,7 @@ export interface ThreadEntry {
   subject?: string
   date?: string
   body: string
+  truncated?: true
   attachments?: AttachmentMeta[]
   calendar_invites?: CalendarInviteMeta[]
 }
@@ -83,6 +87,8 @@ export interface EmailDetail {
   date?: string
   threadId?: string
   entries?: ThreadEntry[]
+  truncated?: true
+  omitted_entries?: number
   attachments?: AttachmentMeta[]
   calendar_invites?: CalendarInviteMeta[]
   muted?: boolean
@@ -441,30 +447,41 @@ function extractImboxSummary(html: string, unseenCount = 0): ImboxSummary {
   }
 }
 
-function parseRawEmailText(rawText: string) {
-  const { headers, ...message } = parseMessageSource(rawText)
-
+function parseRawEmailText(
+  rawText: string,
+  presentation?: { keepQuoted: boolean; maxChars: number },
+): Omit<ThreadEntry, "entryId"> & { subject: string } {
+  const { headers, readableBody, ...message } = parseMessageSource(rawText, {
+    readableText: presentation !== undefined,
+  })
   const fromHeader = headers.from || ""
   const fromMatch = fromHeader.match(/^([^<]+)?<?([^>]+@[^>]+)?>?$/)
-  const from = fromMatch?.[1]?.trim()?.replace(/^"|"$/g, "") || "Unknown"
-  const fromEmail = fromMatch?.[2]
-
+  const name = fromMatch?.[1]?.trim().replace(/^"|"$/g, "") || "Unknown"
+  const fromEmail =
+    fromMatch?.[2] ??
+    (presentation && /^[^\s<>@]+@[^\s<>@]+$/.test(fromHeader)
+      ? fromHeader
+      : undefined)
   const subject = headers.subject || "(No subject)"
-  const date = headers.date
-
-  const toHeader = headers.to || ""
-  const to = toHeader
+  const to = (headers.to || "")
     .split(",")
-    .map((t) => t.trim())
+    .map((address) => address.trim())
     .filter(Boolean)
+
+  const rendered =
+    presentation && readableBody
+      ? renderMessageText(readableBody, presentation)
+      : undefined
 
   return {
     ...message,
-    from,
+    from: presentation ? decodeDisplayHeader(name) : name,
     fromEmail,
-    subject,
-    date,
+    subject: presentation ? decodeDisplayHeader(subject) : subject,
+    date: headers.date,
     to: to.length > 0 ? to : undefined,
+    ...(presentation && { body: rendered?.body ?? "" }),
+    ...(rendered?.truncated && { truncated: true }),
   }
 }
 
@@ -847,24 +864,85 @@ export interface ReadOptions {
   format?: "html" | "text"
   forceRefresh?: boolean
   maxEntries?: number
+  maxCharsPerEntry?: number
+  maxCharsTotal?: number
+  keepQuoted?: boolean
+  includeThreadBody?: boolean
 }
 
-export const MAX_TEXT_ENTRIES = 100
-const DEFAULT_TEXT_ENTRIES = 20
+export const TEXT_READ_LIMITS = {
+  maxEntries: { min: 1, max: 100, fallback: 20 },
+  maxCharsPerEntry: { min: 1, max: 10_000, fallback: 4_000 },
+  maxCharsTotal: { min: 1, max: 50_000, fallback: 24_000 },
+} as const
+
+function textReadLimit(
+  value: number | undefined,
+  name: string,
+  { min, max, fallback }: { min: number; max: number; fallback: number },
+): number {
+  if (value === undefined) return fallback
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${name} must be an integer from ${min} to ${max}`)
+  }
+  return value
+}
+
+function textReadFlag(value: boolean | undefined, name: string): boolean {
+  if (value === undefined) return true
+  if (typeof value !== "boolean") {
+    throw new Error(`${name} must be a boolean`)
+  }
+  return value
+}
+
+function limitThreadText(entries: ThreadEntry[], maxChars: number): boolean {
+  const ranked = entries.map((entry, index) => {
+    const parsed = Date.parse(entry.date ?? "")
+    return {
+      entry,
+      index,
+      date: Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY,
+    }
+  })
+  ranked.sort((a, b) => b.date - a.date || b.index - a.index)
+
+  let remaining = maxChars
+  let truncated = false
+  for (const { entry } of ranked) {
+    const clipped = clipMessageText(entry.body, remaining)
+    entry.body = clipped.body
+    remaining -= clipped.body.length
+    if (clipped.truncated) entry.truncated = true
+    if (entry.truncated) truncated = true
+  }
+  return truncated
+}
 
 async function readTextEntries(
   id: string,
-  maxEntries: number,
+  options: ReadOptions,
 ): Promise<EmailDetail> {
-  if (
-    !Number.isInteger(maxEntries) ||
-    maxEntries < 1 ||
-    maxEntries > MAX_TEXT_ENTRIES
-  ) {
-    throw new Error(
-      `max_entries must be an integer from 1 to ${MAX_TEXT_ENTRIES}`,
-    )
-  }
+  const maxEntries = textReadLimit(
+    options.maxEntries,
+    "max_entries",
+    TEXT_READ_LIMITS.maxEntries,
+  )
+  const maxCharsPerEntry = textReadLimit(
+    options.maxCharsPerEntry,
+    "max_chars_per_entry",
+    TEXT_READ_LIMITS.maxCharsPerEntry,
+  )
+  const maxCharsTotal = textReadLimit(
+    options.maxCharsTotal,
+    "max_chars_total",
+    TEXT_READ_LIMITS.maxCharsTotal,
+  )
+  const keepQuoted = textReadFlag(options.keepQuoted, "keep_quoted")
+  const includeThreadBody = textReadFlag(
+    options.includeThreadBody,
+    "include_thread_body",
+  )
 
   const page = await findMessagePage(id)
   const messageIds = page ? messageIdsForPage(page, id, "thread") : [id]
@@ -872,19 +950,31 @@ async function readTextEntries(
     throw new Error("Could not verify the HEY message for this read")
 
   const entries: ThreadEntry[] = []
-  let firstError: unknown
   // Fetch sequentially to bound concurrent raw MIME buffers.
   for (const messageId of messageIds.slice(0, maxEntries)) {
     try {
       const source = await fetchMessageSource(messageId)
-      entries.push({ entryId: messageId, ...parseRawEmailText(source) })
-    } catch (error) {
-      firstError ??= error
+      entries.push({
+        entryId: messageId,
+        ...parseRawEmailText(source, {
+          keepQuoted,
+          maxChars: maxCharsPerEntry,
+        }),
+      })
+    } catch {
+      // Keep successful entries and report the number of omitted messages.
     }
   }
 
   const first = entries[0]
-  if (!first) throw firstError ?? new Error("No HEY messages could be read")
+  if (!first) {
+    throw new Error(
+      "No HEY messages could be read. Retry the thread or read a specific entry ID.",
+    )
+  }
+
+  const omitted = messageIds.length - entries.length
+  const truncated = limitThreadText(entries, maxCharsTotal)
   const attachments = entries.flatMap((entry) => entry.attachments ?? [])
   const calendarInvites = entries.flatMap(
     (entry) => entry.calendar_invites ?? [],
@@ -896,9 +986,16 @@ async function readTextEntries(
     fromEmail: first.fromEmail,
     to: first.to,
     subject: first.subject || "(No subject)",
-    body: entries.map((entry) => entry.body).join("\n\n---\n\n"),
+    body: includeThreadBody
+      ? entries
+          .map((entry) => entry.body)
+          .filter(Boolean)
+          .join("\n\n---\n\n")
+      : "",
     date: first.date,
     entries,
+    ...(truncated && { truncated: true }),
+    ...(omitted > 0 && { omitted_entries: omitted }),
     attachments: attachments.length > 0 ? attachments : undefined,
     calendar_invites: calendarInvites.length > 0 ? calendarInvites : undefined,
   }
@@ -908,16 +1005,15 @@ export async function readEmail(
   id: string,
   options: ReadOptions = {},
 ): Promise<CachedResult<EmailDetail>> {
-  const {
-    format = "html",
-    forceRefresh = false,
-    maxEntries = DEFAULT_TEXT_ENTRIES,
-  } = options
+  const { format = "html", forceRefresh = false } = options
   if (format === "text") {
     return {
-      data: await readTextEntries(id, maxEntries),
+      data: await readTextEntries(id, options),
       _cache: createNetworkMetadata(),
     }
+  }
+  if (format !== "html") {
+    throw new Error("format must be html or text")
   }
 
   if (!forceRefresh) {
