@@ -25,27 +25,30 @@ This document provides detailed documentation for all MCP tools provided by mcp-
 List emails in a Hey.com folder/view. Returns cached results unless force_refresh=true.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| folder | string | **Yes** | - | Folder/view: `imbox`, `feed`, `paper_trail`, `trash`, `spam`, `drafts`, or `sent` |
-| limit | number | No | 25 | Maximum number of emails to return (1-100) |
-| page | number | No | 1 | Page number for pagination |
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
+
+| Name          | Type    | Required | Default | Description                                                                       |
+| ------------- | ------- | -------- | ------- | --------------------------------------------------------------------------------- |
+| folder        | string  | **Yes**  | -       | Folder/view: `imbox`, `feed`, `paper_trail`, `trash`, `spam`, `drafts`, or `sent` |
+| limit         | number  | No       | 25      | Maximum number of emails to return (1-100)                                        |
+| page          | number  | No       | 1       | Page number for pagination                                                        |
+| force_refresh | boolean | No       | false   | Bypass cache and fetch fresh data                                                 |
 
 **Folder values:**
-| Value | Description |
-|-------|-------------|
-| `imbox` | Important emails that need attention |
-| `feed` | Newsletters, notifications, updates |
+
+| Value         | Description                                   |
+| ------------- | --------------------------------------------- |
+| `imbox`       | Important emails that need attention          |
+| `feed`        | Newsletters, notifications, updates           |
 | `paper_trail` | Receipts, confirmations, transactional emails |
-| `trash` | Trashed emails |
-| `spam` | Spam-flagged emails |
-| `drafts` | Draft emails |
-| `sent` | Emails you sent |
+| `trash`       | Trashed emails                                |
+| `spam`        | Spam-flagged emails                           |
+| `drafts`      | Draft emails                                  |
+| `sent`        | Emails you sent                               |
 
 **Sent folder notes:** `from` is always `"Me"` (you always sent it); the recipient goes under `to`/`toEmail` instead. This parsing is unverified against a live Sent page — see [`API.md`](API.md) changelog.
 
 **Returns:**
+
 ```json
 {
   "data": [
@@ -72,7 +75,12 @@ List emails in a Hey.com folder/view. Returns cached results unless force_refres
     "is_stale": false,
     "hint": "Cached 5 minutes ago"
   },
-  "_sender_groups": { "mode": "on", "unknown": 0, "looked_up": 1, "deferred": 0 }
+  "_sender_groups": {
+    "mode": "on",
+    "unknown": 0,
+    "looked_up": 1,
+    "deferred": 0
+  }
 }
 ```
 
@@ -85,11 +93,13 @@ List emails in a Hey.com folder/view. Returns cached results unless force_refres
 Get a complete Imbox summary including screener count, bubbled up emails, and new emails.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
+
+| Name          | Type    | Required | Default | Description                       |
+| ------------- | ------- | -------- | ------- | --------------------------------- |
+| force_refresh | boolean | No       | false   | Bypass cache and fetch fresh data |
 
 **Returns:**
+
 ```json
 {
   "data": {
@@ -110,10 +120,11 @@ Get a complete Imbox summary including screener count, bubbled up emails, and ne
 List emails in the Set Aside stack (emails saved for later).
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
-| group | string[] | No | - | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
+
+| Name          | Type     | Required | Default | Description                                                                                                                                                 |
+| ------------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| force_refresh | boolean  | No       | false   | Bypass cache and fetch fresh data                                                                                                                           |
+| group         | string[] | No       | -       | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
 
 **Returns:** Same structure as `hey_list_imbox`
 
@@ -124,10 +135,11 @@ List emails in the Set Aside stack (emails saved for later).
 List emails in the Reply Later stack (emails pending response).
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
-| group | string[] | No | - | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
+
+| Name          | Type     | Required | Default | Description                                                                                                                                                 |
+| ------------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| force_refresh | boolean  | No       | false   | Bypass cache and fetch fresh data                                                                                                                           |
+| group         | string[] | No       | -       | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
 
 **Returns:** Same structure as `hey_list_imbox`
 
@@ -138,11 +150,13 @@ List emails in the Reply Later stack (emails pending response).
 List emails waiting in the Screener (new senders awaiting approval).
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
+
+| Name          | Type    | Required | Default | Description                       |
+| ------------- | ------- | -------- | ------- | --------------------------------- |
+| force_refresh | boolean | No       | false   | Bypass cache and fetch fresh data |
 
 **Returns:**
+
 ```json
 {
   "data": [
@@ -169,6 +183,7 @@ List all labels/folders in Hey.com.
 **Parameters:** None
 
 **Returns:**
+
 ```json
 [
   {
@@ -189,13 +204,14 @@ List all labels/folders in Hey.com.
 List emails with a specific label.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| label_id | string | **Yes** | - | The label/folder ID to list emails from |
-| limit | number | No | 25 | Maximum number of emails to return (1-100) |
-| page | number | No | 1 | Page number for pagination |
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
-| group | string[] | No | - | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
+
+| Name          | Type     | Required | Default | Description                                                                                                                                                 |
+| ------------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| label_id      | string   | **Yes**  | -       | The label/folder ID to list emails from                                                                                                                     |
+| limit         | number   | No       | 25      | Maximum number of emails to return (1-100)                                                                                                                  |
+| page          | number   | No       | 1       | Page number for pagination                                                                                                                                  |
+| force_refresh | boolean  | No       | false   | Bypass cache and fetch fresh data                                                                                                                           |
+| group         | string[] | No       | -       | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
 
 **Returns:** Same structure as `hey_list_imbox`
 
@@ -208,6 +224,7 @@ List all collections in Hey.com.
 **Parameters:** None
 
 **Returns:**
+
 ```json
 [
   {
@@ -228,13 +245,14 @@ List all collections in Hey.com.
 List emails in a specific collection.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| collection_id | string | **Yes** | - | The collection ID to list emails from |
-| limit | number | No | 25 | Maximum number of emails to return (1-100) |
-| page | number | No | 1 | Page number for pagination |
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
-| group | string[] | No | - | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
+
+| Name          | Type     | Required | Default | Description                                                                                                                                                 |
+| ------------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| collection_id | string   | **Yes**  | -       | The collection ID to list emails from                                                                                                                       |
+| limit         | number   | No       | 25      | Maximum number of emails to return (1-100)                                                                                                                  |
+| page          | number   | No       | 1       | Page number for pagination                                                                                                                                  |
+| force_refresh | boolean  | No       | false   | Bypass cache and fetch fresh data                                                                                                                           |
+| group         | string[] | No       | -       | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
 
 **Returns:** Same structure as `hey_list_imbox`
 
@@ -246,14 +264,16 @@ Read the full content of an email by ID. Surface attachment metadata and
 parsed calendar invites alongside the body.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The email ID to read (usually `postingId` or `topicId`) |
-| format | string | No | "html" | Format: "html" or "text" |
-| max_entries | integer | No | 20 | Messages to fetch for format="text", from 1 to 100 |
-| force_refresh | boolean | No | false | Bypass cache and fetch fresh data |
+
+| Name          | Type    | Required | Default | Description                                             |
+| ------------- | ------- | -------- | ------- | ------------------------------------------------------- |
+| id            | string  | **Yes**  | -       | The email ID to read (usually `postingId` or `topicId`) |
+| format        | string  | No       | "html"  | Format: "html" or "text"                                |
+| max_entries   | integer | No       | 20      | Messages to fetch for format="text", from 1 to 100      |
+| force_refresh | boolean | No       | false   | Bypass cache and fetch fresh data                       |
 
 **Returns:**
+
 ```json
 {
   "data": {
@@ -303,13 +323,15 @@ Download a single attachment from an email and save it to disk. Decodes
 the base64 MIME part and writes raw bytes to the supplied path.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| email_id | string | **Yes** | - | The containing entry ID, or the topic ID for top-level attachment metadata from an HTML read |
-| attachment_id | string | **Yes** | - | The part ID from the same entry's attachment list, such as `part-1` |
-| save_path | string | No | `~/Downloads/hey-attachments/<date>/<filename>` | Path or directory within ~/. Trailing `/` = directory. Duplicate filenames auto-numbered (invite-1.ics). |
+
+| Name          | Type   | Required | Default                                         | Description                                                                                              |
+| ------------- | ------ | -------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| email_id      | string | **Yes**  | -                                               | The containing entry ID, or the topic ID for top-level attachment metadata from an HTML read             |
+| attachment_id | string | **Yes**  | -                                               | The part ID from the same entry's attachment list, such as `part-1`                                      |
+| save_path     | string | No       | `~/Downloads/hey-attachments/<date>/<filename>` | Path or directory within ~/. Trailing `/` = directory. Duplicate filenames auto-numbered (invite-1.ics). |
 
 **Returns:**
+
 ```json
 {
   "local_path": "/Users/me/Downloads/hey-attachments/2026-05-10/agenda.pdf",
@@ -326,12 +348,14 @@ the base64 MIME part and writes raw bytes to the supplied path.
 Extract and parse a calendar invite (`.ics`) from an email.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| email_id | string | **Yes** | - | The containing entry ID, or the topic ID for top-level invite metadata from an HTML read |
-| attachment_id | string | No | first calendar part | Use when the email has multiple `.ics` parts |
+
+| Name          | Type   | Required | Default             | Description                                                                              |
+| ------------- | ------ | -------- | ------------------- | ---------------------------------------------------------------------------------------- |
+| email_id      | string | **Yes**  | -                   | The containing entry ID, or the topic ID for top-level invite metadata from an HTML read |
+| attachment_id | string | No       | first calendar part | Use when the email has multiple `.ics` parts                                             |
 
 **Returns:**
+
 ```json
 {
   "title": "Lunch with Chris",
@@ -358,14 +382,16 @@ Extract and parse a calendar invite (`.ics`) from an email.
 Search emails by query. Uses local FTS cache first for speed, then network for fresh results.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| query | string | **Yes** | - | Search query (1-500 characters) |
-| limit | number | No | 25 | Maximum number of results (1-100) |
-| force_refresh | boolean | No | false | Bypass cache and search via network |
-| group | string[] | No | - | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
+
+| Name          | Type     | Required | Default | Description                                                                                                                                                 |
+| ------------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| query         | string   | **Yes**  | -       | Search query (1-500 characters)                                                                                                                             |
+| limit         | number   | No       | 25      | Maximum number of results (1-100)                                                                                                                           |
+| force_refresh | boolean  | No       | false   | Bypass cache and search via network                                                                                                                         |
+| group         | string[] | No       | -       | Keep only emails whose `sender_group` is one of `imbox`, `feed`, `paper_trail`, `screened_out`. See [Filtering by sender group](#filtering-by-sender-group) |
 
 **Returns:**
+
 ```json
 {
   "data": [
@@ -401,14 +427,16 @@ Search emails by query. Uses local FTS cache first for speed, then network for f
 Send a new email.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| to | string[] | **Yes** | - | List of recipient email addresses |
-| subject | string | **Yes** | - | Email subject line |
-| body | string | **Yes** | - | Email body content (HTML supported) |
-| cc | string[] | No | - | List of CC recipient email addresses |
+
+| Name    | Type     | Required | Default | Description                          |
+| ------- | -------- | -------- | ------- | ------------------------------------ |
+| to      | string[] | **Yes**  | -       | List of recipient email addresses    |
+| subject | string   | **Yes**  | -       | Email subject line                   |
+| body    | string   | **Yes**  | -       | Email body content (HTML supported)  |
+| cc      | string[] | No       | -       | List of CC recipient email addresses |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -425,14 +453,16 @@ Send a new email.
 Reply to an email thread. Prefer this over `hey_send_email` whenever responding to an existing thread — it preserves threading. By default the reply goes to the other thread participants (your own address excluded). Pass `to` (and optionally `cc`) to redirect the recipients — useful for chasing your own threads, replying to a list message at a specific person, or otherwise overriding the default participants.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| thread_id | string | **Yes** | - | The thread/topic ID to reply to |
-| body | string | **Yes** | - | Reply body content (HTML supported) |
-| to | string[] | No | thread participants minus caller | Override the To: line. Replaces the auto-detected participants. Use to: (a) chase your own thread without looping back to yourself, (b) redirect a mailing-list reply to a specific person, or (c) generally target the reply at recipients other than the thread defaults. |
-| cc | string[] | No | - | Optional CC override. Only honoured when `to` is also provided. |
+
+| Name      | Type     | Required | Default                          | Description                                                                                                                                                                                                                                                                 |
+| --------- | -------- | -------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| thread_id | string   | **Yes**  | -                                | The thread/topic ID to reply to                                                                                                                                                                                                                                             |
+| body      | string   | **Yes**  | -                                | Reply body content (HTML supported)                                                                                                                                                                                                                                         |
+| to        | string[] | No       | thread participants minus caller | Override the To: line. Replaces the auto-detected participants. Use to: (a) chase your own thread without looping back to yourself, (b) redirect a mailing-list reply to a specific person, or (c) generally target the reply at recipients other than the thread defaults. |
+| cc        | string[] | No       | -                                | Optional CC override. Only honoured when `to` is also provided.                                                                                                                                                                                                             |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -451,15 +481,17 @@ If the thread has no other detectable participant (e.g. the caller is the only s
 Forward an email to new recipients.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| entry_id | string | **Yes** | - | The entry ID of the email to forward |
-| to | string[] | **Yes** | - | List of recipient email addresses |
-| cc | string[] | No | - | List of CC recipient email addresses |
-| bcc | string[] | No | - | List of BCC recipient email addresses |
-| body | string | No | - | Optional message to prepend before forwarded content |
+
+| Name     | Type     | Required | Default | Description                                          |
+| -------- | -------- | -------- | ------- | ---------------------------------------------------- |
+| entry_id | string   | **Yes**  | -       | The entry ID of the email to forward                 |
+| to       | string[] | **Yes**  | -       | List of recipient email addresses                    |
+| cc       | string[] | No       | -       | List of CC recipient email addresses                 |
+| bcc      | string[] | No       | -       | List of BCC recipient email addresses                |
+| body     | string   | No       | -       | Optional message to prepend before forwarded content |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -476,14 +508,16 @@ Forward an email to new recipients.
 Save a new draft email without sending it. Recipients, subject, and body are all optional. Sending isn't available via MCP yet — finish and send from the Hey web/app UI, or keep revising with `hey_edit_draft`.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| to | string[] | No | - | List of recipient email addresses |
-| cc | string[] | No | - | List of CC recipient email addresses |
-| subject | string | No | - | Email subject line |
-| body | string | No | - | Email body content (HTML supported) |
+
+| Name    | Type     | Required | Default | Description                          |
+| ------- | -------- | -------- | ------- | ------------------------------------ |
+| to      | string[] | No       | -       | List of recipient email addresses    |
+| cc      | string[] | No       | -       | List of CC recipient email addresses |
+| subject | string   | No       | -       | Email subject line                   |
+| body    | string   | No       | -       | Email body content (HTML supported)  |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -500,15 +534,17 @@ Save a new draft email without sending it. Recipients, subject, and body are all
 Update an existing draft's recipients, subject, or body. Every field passed replaces the draft's current value outright — omit a field to leave it as Hey last saved it.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| draft_id | string | **Yes** | - | The draft's message ID, from `hey_save_draft`'s `draftId` or `hey_list_emails(folder='drafts')` |
-| to | string[] | No | - | Replace the recipient list |
-| cc | string[] | No | - | Replace the CC list |
-| subject | string | No | - | Replace the subject line |
-| body | string | No | - | Replace the body content (HTML supported) |
+
+| Name     | Type     | Required | Default | Description                                                                                     |
+| -------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------- |
+| draft_id | string   | **Yes**  | -       | The draft's message ID, from `hey_save_draft`'s `draftId` or `hey_list_emails(folder='drafts')` |
+| to       | string[] | No       | -       | Replace the recipient list                                                                      |
+| cc       | string[] | No       | -       | Replace the CC list                                                                             |
+| subject  | string   | No       | -       | Replace the subject line                                                                        |
+| body     | string   | No       | -       | Replace the body content (HTML supported)                                                       |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -525,11 +561,13 @@ Update an existing draft's recipients, subject, or body. Every field passed repl
 Permanently delete a draft by ID. This does not move it to Trash — it is gone immediately, same as the trash icon in Hey's Drafts list. Irreversible.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| draft_id | string | **Yes** | - | The draft's message ID, from `hey_save_draft`'s `draftId` or `hey_list_emails(folder='drafts')` |
+
+| Name     | Type   | Required | Default | Description                                                                                     |
+| -------- | ------ | -------- | ------- | ----------------------------------------------------------------------------------------------- |
+| draft_id | string | **Yes**  | -       | The draft's message ID, from `hey_save_draft`'s `draftId` or `hey_list_emails(folder='drafts')` |
 
 **Returns:**
+
 ```json
 {
   "success": true,
@@ -548,11 +586,13 @@ Permanently delete a draft by ID. This does not move it to Trash — it is gone 
 Move an email thread to Set Aside for later. Reversible via `hey_unset_aside`. Does not affect future emails from the sender.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The topic or entry ID to set aside (use `topicId` or `entryId` from list operations) |
+
+| Name | Type   | Required | Default | Description                                                                          |
+| ---- | ------ | -------- | ------- | ------------------------------------------------------------------------------------ |
+| id   | string | **Yes**  | -       | The topic or entry ID to set aside (use `topicId` or `entryId` from list operations) |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -566,11 +606,13 @@ Move an email thread to Set Aside for later. Reversible via `hey_unset_aside`. D
 Remove an email from Set Aside (move it back to the Imbox or its original location).
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| posting_id | string | **Yes** | - | The posting ID to remove from Set Aside (use `postingId` from `hey_list_set_aside`) |
+
+| Name       | Type   | Required | Default | Description                                                                         |
+| ---------- | ------ | -------- | ------- | ----------------------------------------------------------------------------------- |
+| posting_id | string | **Yes**  | -       | The posting ID to remove from Set Aside (use `postingId` from `hey_list_set_aside`) |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -584,11 +626,13 @@ Remove an email from Set Aside (move it back to the Imbox or its original locati
 Move an email thread to Reply Later. Reversible via `hey_remove_reply_later`. Use for emails you intend to respond to but not right now.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The topic or entry ID to mark for reply later (use `topicId` or `entryId` from list operations) |
+
+| Name | Type   | Required | Default | Description                                                                                     |
+| ---- | ------ | -------- | ------- | ----------------------------------------------------------------------------------------------- |
+| id   | string | **Yes**  | -       | The topic or entry ID to mark for reply later (use `topicId` or `entryId` from list operations) |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -602,13 +646,15 @@ Move an email thread to Reply Later. Reversible via `hey_remove_reply_later`. Us
 Remove an email from Reply Later (mark as "Done", moving it back to the Imbox).
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| posting_id | string | **Yes** | - | The **posting ID** (from `postingId` field in email data) to remove from Reply Later |
+
+| Name       | Type   | Required | Default | Description                                                                          |
+| ---------- | ------ | -------- | ------- | ------------------------------------------------------------------------------------ |
+| posting_id | string | **Yes**  | -       | The **posting ID** (from `postingId` field in email data) to remove from Reply Later |
 
 > **Important**: This tool requires the `postingId`, NOT the `topicId` or generic `id`. Get this from the `hey_list_reply_later` response.
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -624,26 +670,29 @@ Schedule an email thread to bubble up (reappear) at a specific time slot.
 > **ID type**: requires the thread's **topicId** (use the `topicId` field from any `hey_list_*` response). Posting IDs will return 404 — the underlying endpoint is `POST /topics/{topicId}/bubble_up`.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| topic_id | string | **Yes** | - | The topic (thread) ID to schedule — use `topicId` from list operations |
-| slot | string | **Yes** | - | When to bubble up (see table below) |
-| date | string | No* | - | Date in YYYY-MM-DD format. *Required when slot is `custom`. |
+
+| Name     | Type   | Required | Default | Description                                                            |
+| -------- | ------ | -------- | ------- | ---------------------------------------------------------------------- |
+| topic_id | string | **Yes**  | -       | The topic (thread) ID to schedule — use `topicId` from list operations |
+| slot     | string | **Yes**  | -       | When to bubble up (see table below)                                    |
+| date     | string | No*      | -       | Date in YYYY-MM-DD format. *Required when slot is `custom`.            |
 
 **Slot Values:**
-| Value | Description | Typical Time |
-|-------|-------------|--------------|
-| `now` | Immediately | Now |
-| `today` | Later today | 18:00 |
-| `tomorrow` | Tomorrow morning | 08:00 |
-| `weekend` | This weekend | Saturday 08:00 |
-| `next_week` | Next week | Monday 08:00 |
-| `surprise_me` | Random time chosen by Hey | Varies |
-| `custom` | Specific date | Requires `date` parameter |
+
+| Value         | Description               | Typical Time              |
+| ------------- | ------------------------- | ------------------------- |
+| `now`         | Immediately               | Now                       |
+| `today`       | Later today               | 18:00                     |
+| `tomorrow`    | Tomorrow morning          | 08:00                     |
+| `weekend`     | This weekend              | Saturday 08:00            |
+| `next_week`   | Next week                 | Monday 08:00              |
+| `surprise_me` | Random time chosen by Hey | Varies                    |
+| `custom`      | Specific date             | Requires `date` parameter |
 
 **Examples:**
 
 Standard bubble-up:
+
 ```json
 {
   "topic_id": "1998225494",
@@ -652,6 +701,7 @@ Standard bubble-up:
 ```
 
 Surprise me (random time):
+
 ```json
 {
   "topic_id": "1998225494",
@@ -660,6 +710,7 @@ Surprise me (random time):
 ```
 
 Custom date:
+
 ```json
 {
   "topic_id": "1998225494",
@@ -669,6 +720,7 @@ Custom date:
 ```
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -684,12 +736,14 @@ Schedule an email thread to bubble up ONLY if there's no reply by a specific dat
 > **ID type**: requires the thread's **topicId** (use the `topicId` field from any `hey_list_*` response). Posting IDs will 404.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| topic_id | string | **Yes** | - | The topic (thread) ID to schedule — use `topicId` from list operations |
-| date | string | **Yes** | - | Deadline date in YYYY-MM-DD format |
+
+| Name     | Type   | Required | Default | Description                                                            |
+| -------- | ------ | -------- | ------- | ---------------------------------------------------------------------- |
+| topic_id | string | **Yes**  | -       | The topic (thread) ID to schedule — use `topicId` from list operations |
+| date     | string | **Yes**  | -       | Deadline date in YYYY-MM-DD format                                     |
 
 **Example:**
+
 ```json
 {
   "topic_id": "1998225494",
@@ -698,6 +752,7 @@ Schedule an email thread to bubble up ONLY if there's no reply by a specific dat
 ```
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -715,11 +770,13 @@ Pop (dismiss) a bubbled-up email thread so it sinks back into the Imbox. The thr
 > **ID type**: requires the thread's **topicId** (use the `topicId` field from any `hey_list_*` response). Posting IDs will 404.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| topic_id | string | **Yes** | - | The topic (thread) ID to pop/unbubble — use `topicId` from list operations |
+
+| Name     | Type   | Required | Default | Description                                                                |
+| -------- | ------ | -------- | ------- | -------------------------------------------------------------------------- |
+| topic_id | string | **Yes**  | -       | The topic (thread) ID to pop/unbubble — use `topicId` from list operations |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -733,11 +790,13 @@ Pop (dismiss) a bubbled-up email thread so it sinks back into the Imbox. The thr
 Mark an email thread as unseen/unread.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The topic/thread ID to mark as unseen |
+
+| Name | Type   | Required | Default | Description                           |
+| ---- | ------ | -------- | ------- | ------------------------------------- |
+| id   | string | **Yes**  | -       | The topic/thread ID to mark as unseen |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -751,15 +810,18 @@ Mark an email thread as unseen/unread.
 Clear the orange "New for you" tray dot — mirrors Hey's "Mark all as seen" UI affordance. Pass a `posting_id` to clear just that one item; omit it to clear the entire Imbox tray in one bulk call. Reversible per-item via `hey_mark_unseen`.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| posting_id | string | No | bulk (whole tray) | Optional. The `postingId` to clear from the New for you tray. When omitted, clears every currently-new item in the Imbox tray. |
+
+| Name       | Type   | Required | Default           | Description                                                                                                                    |
+| ---------- | ------ | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| posting_id | string | No       | bulk (whole tray) | Optional. The `postingId` to clear from the New for you tray. When omitted, clears every currently-new item in the Imbox tray. |
 
 **Behaviour:**
+
 - With `posting_id`: `POST /postings/seen` body `posting_ids={postingId}`.
 - Without `posting_id`: `POST /boxes/{imboxId}/observation` (account-specific box id discovered at runtime).
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -775,12 +837,14 @@ Clear the orange "New for you" tray dot — mirrors Hey's "Mark all as seen" UI 
 Set the read/unread status of an email entry. Reversible by calling again with the opposite status. Operates on individual entries, not whole threads.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The entry ID to update (use `entryId` from list operations) |
-| status | string | **Yes** | - | Target status: `read` or `unread` |
+
+| Name   | Type   | Required | Default | Description                                                 |
+| ------ | ------ | -------- | ------- | ----------------------------------------------------------- |
+| id     | string | **Yes**  | -       | The entry ID to update (use `entryId` from list operations) |
+| status | string | **Yes**  | -       | Target status: `read` or `unread`                           |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -794,20 +858,23 @@ Set the read/unread status of an email entry. Reversible by calling again with t
 Change an email thread's status (trash, restore, spam, unspam). Hits Hey's entry-based status endpoint; the topic is resolved to one of its entries by reading the thread page. For Paper Trail bundles (postingId-only items with no thread): `trash` falls back to `POST /postings/trash`; other actions return an explicit error.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The topic/thread ID (use `topicId` from list operations). For Paper Trail bundles, pass the `postingId` — `trash` works via fallback, other actions return an error pointing to the bundle's individual entries. |
-| action | string | **Yes** | - | Status action (see table below) |
+
+| Name   | Type   | Required | Default | Description                                                                                                                                                                                                      |
+| ------ | ------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| id     | string | **Yes**  | -       | The topic/thread ID (use `topicId` from list operations). For Paper Trail bundles, pass the `postingId` — `trash` works via fallback, other actions return an error pointing to the bundle's individual entries. |
+| action | string | **Yes**  | -       | Status action (see table below)                                                                                                                                                                                  |
 
 **Action values:**
-| Value | Description | Bundle support |
-|-------|-------------|----------------|
-| `trash` | Move to Trash (reversible via `restore`) | Yes (via `/postings/trash`) |
-| `restore` | Recover from Trash | No (open an individual entry inside the bundle) |
-| `spam` | Mark as spam and block sender (reversible via `unspam`) | No (Hey's bundle UI does not expose this) |
-| `unspam` | Restore from spam folder | No (open an individual entry inside the bundle) |
+
+| Value     | Description                                             | Bundle support                                  |
+| --------- | ------------------------------------------------------- | ----------------------------------------------- |
+| `trash`   | Move to Trash (reversible via `restore`)                | Yes (via `/postings/trash`)                     |
+| `restore` | Recover from Trash                                      | No (open an individual entry inside the bundle) |
+| `spam`    | Mark as spam and block sender (reversible via `unspam`) | No (Hey's bundle UI does not expose this)       |
+| `unspam`  | Restore from spam folder                                | No (open an individual entry inside the bundle) |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -821,19 +888,22 @@ Change an email thread's status (trash, restore, spam, unspam). Hits Hey's entry
 Move an email thread between Hey.com views: Imbox, Feed, or Paper Trail. Reversible by moving to a different destination.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| id | string | **Yes** | - | The topic/thread ID to move (use `topicId` from list operations) |
-| destination | string | **Yes** | - | Target view: `imbox`, `feed`, or `paper_trail` |
+
+| Name        | Type   | Required | Default | Description                                                      |
+| ----------- | ------ | -------- | ------- | ---------------------------------------------------------------- |
+| id          | string | **Yes**  | -       | The topic/thread ID to move (use `topicId` from list operations) |
+| destination | string | **Yes**  | -       | Target view: `imbox`, `feed`, or `paper_trail`                   |
 
 **Destination values:**
-| Value | Description |
-|-------|-------------|
-| `imbox` | Important emails that need attention |
-| `feed` | Newsletters, notifications, updates |
+
+| Value         | Description                                             |
+| ------------- | ------------------------------------------------------- |
+| `imbox`       | Important emails that need attention                    |
+| `feed`        | Newsletters, notifications, updates                     |
 | `paper_trail` | Receipts, confirmations, automated/transactional emails |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -849,12 +919,14 @@ Move an email thread between Hey.com views: Imbox, Feed, or Paper Trail. Reversi
 Mute or unmute a thread (called "Ignore" in Hey.com's UI). Muting stops notifications but keeps the thread in its current view.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| posting_id | string | **Yes** | - | The posting ID of the thread (use `postingId` from list operations) |
-| action | string | **Yes** | - | `mute` to stop notifications, `unmute` to resume them |
+
+| Name       | Type   | Required | Default | Description                                                         |
+| ---------- | ------ | -------- | ------- | ------------------------------------------------------------------- |
+| posting_id | string | **Yes**  | -       | The posting ID of the thread (use `postingId` from list operations) |
+| action     | string | **Yes**  | -       | `mute` to stop notifications, `unmute` to resume them               |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -868,13 +940,15 @@ Mute or unmute a thread (called "Ignore" in Hey.com's UI). Muting stops notifica
 Approve or reject a sender by email address. `reject` (a.k.a. "screen out") works whether the sender is currently pending in the Screener OR already approved — for already-approved senders, the tool falls back to the contact-page "Screened Out" affordance (`POST /contacts/{id}/clearance?status=denied`). Rejection does **not** flag existing emails as spam; it only blocks future emails from this sender.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| sender_email | string | **Yes** | - | The sender's email address |
-| action | string | **Yes** | - | `approve` to allow emails through, `reject` (a.k.a. screen out) to block future emails from this sender. |
-| destination | string | No | `imbox` | When `action=approve`, the view future emails from this sender land in: `imbox` (default), `feed`, or `paper_trail`. Ignored when `action=reject`. |
+
+| Name         | Type   | Required | Default | Description                                                                                                                                        |
+| ------------ | ------ | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sender_email | string | **Yes**  | -       | The sender's email address                                                                                                                         |
+| action       | string | **Yes**  | -       | `approve` to allow emails through, `reject` (a.k.a. screen out) to block future emails from this sender.                                           |
+| destination  | string | No       | `imbox` | When `action=approve`, the view future emails from this sender land in: `imbox` (default), `feed`, or `paper_trail`. Ignored when `action=reject`. |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -890,13 +964,15 @@ Approve or reject a sender by email address. `reject` (a.k.a. "screen out") work
 Approve or reject a first-time sender from the Screener by clearance ID. When approving, optionally route future emails to a non-Imbox destination. For senders that have already left the screener, use `hey_screen` by email instead — it falls back to the contact-page block.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| clearance_id | string | **Yes** | - | The clearance ID from `hey_list_screener` |
-| action | string | **Yes** | - | `approve` to allow emails through, `reject` to block future emails. Does not flag as spam. |
-| destination | string | No | `imbox` | When `action=approve`, the view future emails from this sender land in: `imbox` (default), `feed`, or `paper_trail`. Ignored when `action=reject`. |
+
+| Name         | Type   | Required | Default | Description                                                                                                                                        |
+| ------------ | ------ | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| clearance_id | string | **Yes**  | -       | The clearance ID from `hey_list_screener`                                                                                                          |
+| action       | string | **Yes**  | -       | `approve` to allow emails through, `reject` to block future emails. Does not flag as spam.                                                         |
+| destination  | string | No       | `imbox` | When `action=approve`, the view future emails from this sender land in: `imbox` (default), `feed`, or `paper_trail`. Ignored when `action=reject`. |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -912,13 +988,15 @@ Approve or reject a first-time sender from the Screener by clearance ID. When ap
 Add or remove a label on an email thread.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| topic_id | string | **Yes** | - | The topic/thread ID to label or unlabel |
-| label_id | string | **Yes** | - | The label ID (use `hey_list_labels` to see available labels) |
-| action | string | **Yes** | - | `add` or `remove` |
+
+| Name     | Type   | Required | Default | Description                                                  |
+| -------- | ------ | -------- | ------- | ------------------------------------------------------------ |
+| topic_id | string | **Yes**  | -       | The topic/thread ID to label or unlabel                      |
+| label_id | string | **Yes**  | -       | The label ID (use `hey_list_labels` to see available labels) |
+| action   | string | **Yes**  | -       | `add` or `remove`                                            |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -932,13 +1010,15 @@ Add or remove a label on an email thread.
 Add or remove an email thread from a collection.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| topic_id | string | **Yes** | - | The topic/thread ID |
-| collection_id | string | **Yes** | - | The collection ID (use `hey_list_collections` to see available collections) |
-| action | string | **Yes** | - | `add` or `remove` |
+
+| Name          | Type   | Required | Default | Description                                                                 |
+| ------------- | ------ | -------- | ------- | --------------------------------------------------------------------------- |
+| topic_id      | string | **Yes**  | -       | The topic/thread ID                                                         |
+| collection_id | string | **Yes**  | -       | The collection ID (use `hey_list_collections` to see available collections) |
+| action        | string | **Yes**  | -       | `add` or `remove`                                                           |
 
 **Returns:**
+
 ```json
 {
   "success": true
@@ -954,11 +1034,13 @@ Add or remove an email thread from a collection.
 Check cache freshness and statistics.
 
 **Parameters:**
-| Name | Type | Required | Default | Description |
-|------|------|----------|---------|-------------|
-| folder | string | No | - | Optional folder to get specific stats for (`imbox`, `feed`, `paper_trail`, `set_aside`, `reply_later`) |
+
+| Name   | Type   | Required | Default | Description                                                                                            |
+| ------ | ------ | -------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| folder | string | No       | -       | Optional folder to get specific stats for (`imbox`, `feed`, `paper_trail`, `set_aside`, `reply_later`) |
 
 **Returns:**
+
 ```json
 {
   "total_messages": 150,
@@ -979,13 +1061,13 @@ Check cache freshness and statistics.
 
 Every tool that returns messages adds `sender_group` to each one: where Hey delivers new mail from that sender today, as set on the sender's contact page ("Deliver their emails to…").
 
-| Value | Meaning |
-|-------|---------|
-| `imbox` | The sender's mail goes to the Imbox |
-| `feed` | The Feed |
-| `paper_trail` | Paper Trail |
-| `screened_out` | The sender is screened out |
-| `unknown` | Not known yet, not a contact, or no sender address |
+| Value          | Meaning                                            |
+| -------------- | -------------------------------------------------- |
+| `imbox`        | The sender's mail goes to the Imbox                |
+| `feed`         | The Feed                                           |
+| `paper_trail`  | Paper Trail                                        |
+| `screened_out` | The sender is screened out                         |
+| `unknown`      | Not known yet, not a contact, or no sender address |
 
 It describes the sender, not the message: a thread moved by hand, or mail from before the setting changed, can sit in another box.
 
@@ -993,15 +1075,14 @@ It describes the sender, not the message: a thread moved by hand, or mail from b
 
 **Summary:** these tools also return `_sender_groups` next to `_cache`:
 
-| Field | Meaning |
-|-------|---------|
-| `mode` | `filter` or `on` (see below) |
-| `unknown` | Messages whose sender group is still `unknown` |
-| `looked_up` | Senders looked up on Hey during this call |
-| `deferred` | Senders not looked up in this call: lookups not allowed (unfiltered call in `filter` mode), over the budget, or still running at the time limit |
+| Field       | Meaning                                                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`      | `filter` or `on` (see below)                                                                                                                    |
+| `unknown`   | Messages whose sender group is still `unknown`                                                                                                  |
+| `looked_up` | Senders looked up on Hey during this call                                                                                                       |
+| `deferred`  | Senders not looked up in this call: lookups not allowed (unfiltered call in `filter` mode), over the budget, or still running at the time limit |
 
 **Settings:** `HEY_SENDER_GROUPS` = `off` (no field, output as before), `filter` (default: tag from the local cache; only a call that passes `group` looks senders up on Hey) or `on` (also look up up to 10 uncached senders on every call, waiting at most 3 s). A lookup is two requests, runs at most 3 at a time, does not start when Hey's rate-limit headroom is low, and is cached for 30 days (one day for senders who are not contacts).
-
 
 ### Filtering by sender group
 
@@ -1020,18 +1101,20 @@ A filtered call looks up every sender on the page that is not cached yet (up to 
 }
 ```
 
-| Field | Meaning |
-|-------|---------|
-| `matched` | Emails returned |
-| `excluded` | Emails from senders in another group |
-| `unclassified` | Emails whose sender group is still `unknown`, left out |
-| `unclassified_ids` | Their topic IDs (at most 20), for `hey_read_email` |
+| Field              | Meaning                                                |
+| ------------------ | ------------------------------------------------------ |
+| `matched`          | Emails returned                                        |
+| `excluded`         | Emails from senders in another group                   |
+| `unclassified`     | Emails whose sender group is still `unknown`, left out |
+| `unclassified_ids` | Their topic IDs (at most 20), for `hey_read_email`     |
 
 Notes:
+
 - The filter applies to the page that was fetched: `limit` counts emails before filtering, so a filtered result can hold fewer than `limit` emails.
 - `group` is refused when `HEY_SENDER_GROUPS=off`.
 - `hey_list_emails` has no `group`: its `imbox`, `feed` and `paper_trail` views are already scoped to one box, and the same box and delivery setting usually agree. To find, say, Feed senders whose mail sits in the Imbox, list the Imbox and read `sender_group`.
 - `hey_imbox_summary` and `hey_list_screener` have no `group` either: the summary is an overview, and Screener senders are not contacts yet, so they have no group.
+
 ---
 
 ## Error Handling
@@ -1052,13 +1135,13 @@ All tools return errors in a consistent format:
 
 ### Common Errors
 
-| Error | Description | Solution |
-|-------|-------------|----------|
-| `Failed to authenticate with Hey.com` | Session invalid | Re-run the auth helper |
-| `Session expired, please retry` | Session expired mid-request | The MCP will auto-refresh; retry the request |
-| `[parameter] is required` | Missing required parameter | Provide the required parameter |
-| `[parameter] must be valid` | Invalid parameter format | Check parameter format (IDs: alphanumeric, emails: valid format) |
-| `Request failed with status [code]` | Hey.com returned an error | Check if the resource exists |
+| Error                                 | Description                 | Solution                                                         |
+| ------------------------------------- | --------------------------- | ---------------------------------------------------------------- |
+| `Failed to authenticate with Hey.com` | Session invalid             | Re-run the auth helper                                           |
+| `Session expired, please retry`       | Session expired mid-request | The MCP will auto-refresh; retry the request                     |
+| `[parameter] is required`             | Missing required parameter  | Provide the required parameter                                   |
+| `[parameter] must be valid`           | Invalid parameter format    | Check parameter format (IDs: alphanumeric, emails: valid format) |
+| `Request failed with status [code]`   | Hey.com returned an error   | Check if the resource exists                                     |
 
 ---
 
@@ -1074,11 +1157,11 @@ All tools return errors in a consistent format:
 
 Hey.com uses different ID types for different operations. Always use the correct ID type:
 
-| ID Type | Field Name | Used By |
-|---------|------------|---------|
-| **Posting ID** | `postingId` | `hey_thread_mute`, `hey_unset_aside`, `hey_remove_reply_later`, `hey_mark_seen` (per-item), `hey_read_email` (Paper Trail bundles) |
-| **Topic ID** | `topicId` | `hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble`, `hey_reply`, `hey_set_status`, `hey_label`, `hey_collection`, `hey_mark_unseen`, `hey_move_to`, `hey_set_aside`, `hey_reply_later`, `hey_read_email` (threads) |
-| **Entry ID** | `entryId` | `hey_forward`, `hey_read_status` |
-| **Clearance ID** | `clearanceId` | `hey_screen_by_id` |
+| ID Type          | Field Name    | Used By                                                                                                                                                                                                                        |
+| ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Posting ID**   | `postingId`   | `hey_thread_mute`, `hey_unset_aside`, `hey_remove_reply_later`, `hey_mark_seen` (per-item), `hey_read_email` (Paper Trail bundles)                                                                                             |
+| **Topic ID**     | `topicId`     | `hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble`, `hey_reply`, `hey_set_status`, `hey_label`, `hey_collection`, `hey_mark_unseen`, `hey_move_to`, `hey_set_aside`, `hey_reply_later`, `hey_read_email` (threads) |
+| **Entry ID**     | `entryId`     | `hey_forward`, `hey_read_status`                                                                                                                                                                                               |
+| **Clearance ID** | `clearanceId` | `hey_screen_by_id`                                                                                                                                                                                                             |
 
 > **Tip**: When listing emails, the response includes all available ID types. Use the appropriate ID based on the operation you want to perform.

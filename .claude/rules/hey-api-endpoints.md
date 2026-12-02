@@ -1,7 +1,10 @@
 ---
+
 paths:
-  - "src/tools/**/*.ts"
-  - "docs/API.md"
+
+- "src/tools/**/*.ts"
+- "docs/API.md"
+
 ---
 
 # Hey.com API Endpoint Patterns
@@ -10,11 +13,11 @@ paths:
 
 Hey.com has three entity levels. Understanding which ID type an endpoint expects is critical.
 
-| Entity | ID field | Scope | URL pattern |
-|--------|----------|-------|-------------|
+| Entity      | ID field    | Scope                                   | URL pattern                                 |
+| ----------- | ----------- | --------------------------------------- | ------------------------------------------- |
 | **Posting** | `postingId` | List item in a view (Imbox, Feed, etc.) | `/postings/*` with `posting_ids` form field |
-| **Topic** | `topicId` | Thread/conversation | `/topics/{id}/*` |
-| **Entry** | `entryId` | Single message within a thread | `/entries/{id}/*` |
+| **Topic**   | `topicId`   | Thread/conversation                     | `/topics/{id}/*`                            |
+| **Entry**   | `entryId`   | Single message within a thread          | `/entries/{id}/*`                           |
 
 - **List view** (Imbox page) uses posting-based bulk endpoints
 - **Thread view** (inside a conversation) uses topic-based single endpoints
@@ -43,23 +46,23 @@ Our MCP tools should prefer **topic-based** endpoints for single-thread operatio
 ## Unread detection
 
 - Listing views mark unread (unseen) postings with a screen-reader marker `<span id="unseen_posting_{postingId}">`, **not** a `posting--unread` class (which no longer exists). A posting is unread iff that marker is present.
-- **New ("Power Through") count**: `GET /imbox/unseen` declares its size via `data-list-size-value` (no pagination). This is the source for `hey_imbox_summary`'s `newCount` — it can't be derived from the `/imbox` first page, which holds only the bubbled-up section. A plain **GET is read-only** (does not mark seen — count is stable across repeated GETs); only *advancing through* the messages marks them seen.
+- **New ("Power Through") count**: `GET /imbox/unseen` declares its size via `data-list-size-value` (no pagination). This is the source for `hey_imbox_summary`'s `newCount` — it can't be derived from the `/imbox` first page, which holds only the bubbled-up section. A plain **GET is read-only** (does not mark seen — count is stable across repeated GETs); only _advancing through_ the messages marks them seen.
 - Two distinct metrics: the **new count** (`/imbox/unseen` size — small, current arrivals) vs. the **total never-opened backlog** (count of `unseen_posting_` markers across paginated `/imbox` — can be far larger). Don't conflate them.
 
 ## Per-tool ID type (canonical)
 
 When introducing or changing a tool, match its MCP param name to the ID type its Hey endpoint actually accepts. Mis-naming is a confidence game — the model picks the wrong field from list responses and we get 404s.
 
-| Tool | Endpoint | ID required | MCP param |
-|------|----------|-------------|-----------|
-| `hey_bubble_up` | `POST /topics/{id}/bubble_up_now`, `POST /topics/{id}/bubble_up?slot=…` | **topicId** | `topic_id` |
-| `hey_bubble_up_if_no_reply` | `POST /topics/{id}/bubble_up?slot=custom&waiting_on=true` | **topicId** | `topic_id` |
-| `hey_pop_bubble` | `DELETE /topics/{id}/bubble_up` | **topicId** | `topic_id` |
-| `hey_set_aside`, `hey_reply_later`, `hey_move_to` | `POST /topics/{id}/moves?box_id=…` | topicId | `id` |
-| `hey_mark_unseen` | `POST /topics/{id}/unseen` | topicId | `topic_id` |
-| `hey_label`, `hey_collection` | `POST /topics/{id}/filings…` | topicId | `id` |
-| `hey_set_status` | `POST /entries/{id}/status/{action}` (fallback `POST /postings/trash` for Paper Trail bundles) | entryId (postingId for bundles) | `id` |
-| `hey_unset_aside`, `hey_remove_reply_later` | `POST /postings/moves?box_id={imboxBoxId}` | postingId | `posting_id` |
-| `hey_thread_mute` | `POST /postings/{id}/muting` | postingId | `posting_id` |
-| `hey_mark_seen` (per-item) | `POST /postings/seen` with `posting_ids` | postingId | `posting_id` |
-| `hey_read_status` | `POST /entries/{id}/status/{read|unread}` | entryId | `id` |
+| Tool                                              | Endpoint                                                                                       | ID required                     | MCP param    |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------- | ------------ |
+| `hey_bubble_up`                                   | `POST /topics/{id}/bubble_up_now`, `POST /topics/{id}/bubble_up?slot=…`                        | **topicId**                     | `topic_id`   |
+| `hey_bubble_up_if_no_reply`                       | `POST /topics/{id}/bubble_up?slot=custom&waiting_on=true`                                      | **topicId**                     | `topic_id`   |
+| `hey_pop_bubble`                                  | `DELETE /topics/{id}/bubble_up`                                                                | **topicId**                     | `topic_id`   |
+| `hey_set_aside`, `hey_reply_later`, `hey_move_to` | `POST /topics/{id}/moves?box_id=…`                                                             | topicId                         | `id`         |
+| `hey_mark_unseen`                                 | `POST /topics/{id}/unseen`                                                                     | topicId                         | `topic_id`   |
+| `hey_label`, `hey_collection`                     | `POST /topics/{id}/filings…`                                                                   | topicId                         | `id`         |
+| `hey_set_status`                                  | `POST /entries/{id}/status/{action}` (fallback `POST /postings/trash` for Paper Trail bundles) | entryId (postingId for bundles) | `id`         |
+| `hey_unset_aside`, `hey_remove_reply_later`       | `POST /postings/moves?box_id={imboxBoxId}`                                                     | postingId                       | `posting_id` |
+| `hey_thread_mute`                                 | `POST /postings/{id}/muting`                                                                   | postingId                       | `posting_id` |
+| `hey_mark_seen` (per-item)                        | `POST /postings/seen` with `posting_ids`                                                       | postingId                       | `posting_id` |
+| `hey_read_status`                                 | `POST /entries/{id}/status/{read\|unread}`                                                     | entryId                         | `id`         |

@@ -40,13 +40,13 @@ Compose Page: /messages/new
 
 Hey.com uses session-based authentication with cookies:
 
-| Cookie | Purpose |
-|--------|---------|
-| `session_token` | Main session cookie (Rails signed cookie) |
-| `device_token` | Device identification token (Rails signed cookie) |
-| `x_user_agent` | User agent string |
-| `time_zone` | User's timezone |
-| `color_scheme` | UI theme preference |
+| Cookie          | Purpose                                           |
+| --------------- | ------------------------------------------------- |
+| `session_token` | Main session cookie (Rails signed cookie)         |
+| `device_token`  | Device identification token (Rails signed cookie) |
+| `x_user_agent`  | User agent string                                 |
+| `time_zone`     | User's timezone                                   |
+| `color_scheme`  | UI theme preference                               |
 
 > **Note**: Cookie names changed from `_hey_session` to `session_token` as of late 2025. The auth helper extracts all Hey.com cookies automatically.
 
@@ -90,13 +90,14 @@ Include in requests as header: `X-CSRF-Token: [token]`
 
 Response headers indicate rate limit status:
 
-| Header | Description |
-|--------|-------------|
-| `x-ratelimit-limit` | Maximum requests allowed |
+| Header                  | Description                          |
+| ----------------------- | ------------------------------------ |
+| `x-ratelimit-limit`     | Maximum requests allowed             |
 | `x-ratelimit-remaining` | Requests remaining in current window |
-| `x-ratelimit-reset` | Unix timestamp when limit resets |
+| `x-ratelimit-reset`     | Unix timestamp when limit resets     |
 
 **Best practices:**
+
 - Add delays when `remaining < 50`
 - Wait until `reset` timestamp when `remaining = 0`
 
@@ -108,28 +109,28 @@ Hey.com organizes email differently from traditional email clients. Instead of f
 
 ### Primary Views
 
-| View | Endpoint | Purpose |
-|------|----------|---------|
-| **Imbox** | `/imbox` | Important emails from approved senders |
-| **The Feed** | `/feedbox` | Newsletters, marketing, and notifications |
+| View            | Endpoint       | Purpose                                           |
+| --------------- | -------------- | ------------------------------------------------- |
+| **Imbox**       | `/imbox`       | Important emails from approved senders            |
+| **The Feed**    | `/feedbox`     | Newsletters, marketing, and notifications         |
 | **Paper Trail** | `/paper_trail` | Receipts, confirmations, and transactional emails |
 
 ### Working Stacks
 
-| Stack | Endpoint | Purpose |
-|-------|----------|---------|
-| **Set Aside** | `/set_aside` | Temporary holding area for emails to revisit |
-| **Reply Later** | `/reply_later` | Emails that need a response |
+| Stack           | Endpoint       | Purpose                                      |
+| --------------- | -------------- | -------------------------------------------- |
+| **Set Aside**   | `/set_aside`   | Temporary holding area for emails to revisit |
+| **Reply Later** | `/reply_later` | Emails that need a response                  |
 
 ### Access Control
 
-| View | Endpoint | Purpose |
-|------|----------|---------|
-| **Screener** | `/clearances` | New senders waiting for approval |
-| **Trash** | `/topics/trash` | Deleted emails |
-| **Spam** | `/topics/spam` | Spam-marked emails |
-| **Drafts** | `/entries/drafts` | Unsent email drafts |
-| **Sent** | `/sent` | Emails you've sent |
+| View         | Endpoint          | Purpose                          |
+| ------------ | ----------------- | -------------------------------- |
+| **Screener** | `/clearances`     | New senders waiting for approval |
+| **Trash**    | `/topics/trash`   | Deleted emails                   |
+| **Spam**     | `/topics/spam`    | Spam-marked emails               |
+| **Drafts**   | `/entries/drafts` | Unsent email drafts              |
+| **Sent**     | `/sent`           | Emails you've sent               |
 
 ### Key Concepts
 
@@ -151,9 +152,9 @@ Hey.com organizes email differently from traditional email clients. Instead of f
 
 Get a single email posting/entry (primary endpoint for viewing individual emails).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Posting ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Posting ID  |
 
 **Response:** HTML page with email content
 
@@ -165,13 +166,14 @@ Get a single email posting/entry (primary endpoint for viewing individual emails
 
 Get a Paper Trail bundle (grouped transactional emails from the same sender).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Posting ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Posting ID  |
 
 **Response:** HTML page with bundle content (multiple emails grouped together)
 
 **When to use:** Paper Trail emails from high-volume senders (e.g., Wise, Amazon, banks) are grouped into "bundles". These have:
+
 - Link format `/postings/{id}/bundles/unseen` in the Paper Trail list
 - No `topicId` (only `postingId`)
 - Page title like "New From [Sender]"
@@ -184,9 +186,9 @@ Get a Paper Trail bundle (grouped transactional emails from the same sender).
 
 Get an email thread (conversation).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
+| Parameter | Type   | Location | Description     |
+| --------- | ------ | -------- | --------------- |
+| `id`      | string | path     | Topic/Thread ID |
 
 **Response:** HTML page with email thread content
 
@@ -196,9 +198,9 @@ Get an email thread (conversation).
 
 Get a single email message.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Message ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Message ID  |
 
 **Response:** HTML page with email content
 
@@ -211,9 +213,9 @@ multipart MIME source: any attachments are inlined as base64 (or
 quoted-printable) parts beneath the textual body. Calendar invites appear as
 `Content-Type: text/calendar` parts (often within `multipart/alternative`).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Message ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Message ID  |
 
 **Response:** RFC822 plain text email source (headers + multipart body).
 
@@ -253,7 +255,7 @@ posting carries one.
 
 ##### New ("Power Through") count vs. unread backlog
 
-Hey's *new* count (what the UI surfaces as "New for you" / "Power Through New")
+Hey's _new_ count (what the UI surfaces as "New for you" / "Power Through New")
 is **not** derivable from the `/imbox` first page — that page renders only the
 bubbled-up section. Fetch the dedicated view instead:
 
@@ -264,7 +266,7 @@ GET /imbox/unseen
 It declares its size via `data-list-size-value` (no pagination), e.g.
 `data-list-size-value="8"`. A plain GET is **read-only** — it does not mark
 anything seen (verified: the count is stable across repeated GETs). Only
-*advancing through* the messages in that view marks them seen. `hey_imbox_summary`
+_advancing through_ the messages in that view marks them seen. `hey_imbox_summary`
 uses this view for `newCount`.
 
 This "new" count (small, current arrivals) is distinct from the total
@@ -275,9 +277,9 @@ be far larger.
 
 List emails in the Imbox (important emails).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `page` | string | query | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
+| Parameter | Type   | Location | Description                                                                              |
+| --------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| `page`    | string | query    | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
 
 **Response:** HTML page with email list
 
@@ -287,9 +289,9 @@ List emails in the Imbox (important emails).
 
 List emails in The Feed (newsletters, notifications).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `page` | string | query | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
+| Parameter | Type   | Location | Description                                                                              |
+| --------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| `page`    | string | query    | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
 
 **Response:** HTML page with email list
 
@@ -299,9 +301,9 @@ List emails in The Feed (newsletters, notifications).
 
 List emails in Paper Trail (receipts, confirmations).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `page` | string | query | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
+| Parameter | Type   | Location | Description                                                                              |
+| --------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| `page`    | string | query    | Opaque base64 keyset cursor for the next page (optional). See [Pagination](#pagination). |
 
 **Response:** HTML page with email list
 
@@ -361,9 +363,9 @@ List draft emails.
 
 Search endpoint. Returns server-rendered search results.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `q` | string | query | Search query string |
+| Parameter | Type   | Location | Description         |
+| --------- | ------ | -------- | ------------------- |
+| `q`       | string | query    | Search query string |
 
 **Response:** HTML page with search results in a different structure from folder listings:
 
@@ -393,11 +395,12 @@ Search endpoint. Returns server-rendered search results.
 
 Full search page with filtering options (From, To, Subject, Date range, Label).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `q` | string | query | Search query string |
+| Parameter | Type   | Location | Description         |
+| --------- | ------ | -------- | ------------------- |
+| `q`       | string | query    | Search query string |
 
 **Response:** HTML page with:
+
 - **Contacts** section: Matching email addresses
 - **Messages** section: Matching email threads
 
@@ -415,14 +418,14 @@ Send a new email.
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `acting_sender_id` | string | Yes | Your Hey account ID |
-| `acting_sender_email` | string | Yes | Your Hey email address |
-| `entry[addressed][directly][]` | string | Yes | Recipient email (repeat for multiple) |
-| `entry[addressed][copied][]` | string | No | CC recipient email (repeat for multiple) |
-| `message[subject]` | string | Yes | Email subject |
-| `message[content]` | string | Yes | Email body (HTML supported) |
+| Field                          | Type   | Required | Description                              |
+| ------------------------------ | ------ | -------- | ---------------------------------------- |
+| `acting_sender_id`             | string | Yes      | Your Hey account ID                      |
+| `acting_sender_email`          | string | Yes      | Your Hey email address                   |
+| `entry[addressed][directly][]` | string | Yes      | Recipient email (repeat for multiple)    |
+| `entry[addressed][copied][]`   | string | No       | CC recipient email (repeat for multiple) |
+| `message[subject]`             | string | Yes      | Email subject                            |
+| `message[content]`             | string | Yes      | Email body (HTML supported)              |
 
 **Response:** 302 redirect to the new message (`/messages/{id}` or `/topics/{id}`)
 
@@ -438,14 +441,14 @@ Creates a new draft in one request — the same endpoint as sending, but with `e
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `acting_sender_id` | string | Yes | Your Hey account ID |
-| `entry[addressed][directly][]` | string | No | Recipient email (repeat for multiple) — unlike sending, drafts may have zero recipients |
-| `entry[addressed][copied][]` | string | No | CC recipient email (repeat for multiple) |
-| `message[subject]` | string | No | Draft subject |
-| `message[content]` | string | No | Draft body (HTML supported) |
-| `entry[status]` | string | **Yes** | Must be `drafted` — this is what distinguishes a draft-create from a send. Omitting `entry[status]` and including `commit=Send email` instead sends immediately (see `POST /messages` above) |
+| Field                          | Type   | Required | Description                                                                                                                                                                                  |
+| ------------------------------ | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `acting_sender_id`             | string | Yes      | Your Hey account ID                                                                                                                                                                          |
+| `entry[addressed][directly][]` | string | No       | Recipient email (repeat for multiple) — unlike sending, drafts may have zero recipients                                                                                                      |
+| `entry[addressed][copied][]`   | string | No       | CC recipient email (repeat for multiple)                                                                                                                                                     |
+| `message[subject]`             | string | No       | Draft subject                                                                                                                                                                                |
+| `message[content]`             | string | No       | Draft body (HTML supported)                                                                                                                                                                  |
+| `entry[status]`                | string | **Yes**  | Must be `drafted` — this is what distinguishes a draft-create from a send. Omitting `entry[status]` and including `commit=Send email` instead sends immediately (see `POST /messages` above) |
 
 **Response:** `204 No Content` with a `Location: /messages/{draftId}` header containing the new draft's message ID. This is different from the send endpoint, which returns a `302` redirect.
 
@@ -466,15 +469,15 @@ Origin: https://app.hey.com
 Referer: https://app.hey.com/imbox
 ```
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | **Yes** | Must be `patch` (Rails method override) |
-| `acting_sender_id` | string | Yes | Your Hey account ID |
-| `entry[addressed][directly][]` | string | No | Replaces the recipient list entirely (repeat for multiple) |
-| `entry[addressed][copied][]` | string | No | Replaces the CC list entirely |
-| `message[subject]` | string | No | Replaces the subject |
-| `message[content]` | string | No | Replaces the body |
-| `entry[status]` | string | **Yes** | Must be `drafted` |
+| Field                          | Type   | Required | Description                                                |
+| ------------------------------ | ------ | -------- | ---------------------------------------------------------- |
+| `_method`                      | string | **Yes**  | Must be `patch` (Rails method override)                    |
+| `acting_sender_id`             | string | Yes      | Your Hey account ID                                        |
+| `entry[addressed][directly][]` | string | No       | Replaces the recipient list entirely (repeat for multiple) |
+| `entry[addressed][copied][]`   | string | No       | Replaces the CC list entirely                              |
+| `message[subject]`             | string | No       | Replaces the subject                                       |
+| `message[content]`             | string | No       | Replaces the body                                          |
+| `entry[status]`                | string | **Yes**  | Must be `drafted`                                          |
 
 **Response:** `204 No Content`. This is the same URL pattern the UI uses for autosave (Hey's `autodraft` Stimulus controller fires this on every edit and on explicit "Save draft" clicks) — omitting `commit=Send email` keeps it a draft-only save.
 
@@ -486,9 +489,9 @@ Permanently deletes a draft. Confirmed via the trash icon's form in the live Dra
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | **Yes** | Must be `delete` (Rails method override) |
+| Field     | Type   | Required | Description                              |
+| --------- | ------ | -------- | ---------------------------------------- |
+| `_method` | string | **Yes**  | Must be `delete` (Rails method override) |
 
 **Response:** Redirect/success on the Drafts page; does not move the draft to Trash — it is gone immediately, with no restore path in the UI.
 
@@ -506,9 +509,9 @@ Create a reply draft on a thread entry.
 
 > **Important**: The reply endpoint uses the **entry ID** (not topic/thread ID). Fetch the thread page (`/topics/{threadId}`) and extract the entry ID from the reply form action (`/entries/{entryId}/replies`).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID (from reply form on thread page) |
+| Parameter | Type   | Location | Description                               |
+| --------- | ------ | -------- | ----------------------------------------- |
+| `id`      | string | path     | Entry ID (from reply form on thread page) |
 
 **Headers:** Ajax-style headers (not browser form headers).
 
@@ -519,11 +522,11 @@ X-CSRF-Token: [token]
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `acting_sender_id` | string | Yes | Your Hey account ID |
-| `message[content]` | string | Yes | Reply body (HTML supported) |
-| `message[auto_quoting]` | string | No | `false` to skip auto-quoting |
+| Field                   | Type   | Required | Description                  |
+| ----------------------- | ------ | -------- | ---------------------------- |
+| `acting_sender_id`      | string | Yes      | Your Hey account ID          |
+| `message[content]`      | string | Yes      | Reply body (HTML supported)  |
+| `message[auto_quoting]` | string | No       | `false` to skip auto-quoting |
 
 **Response:** 302 redirect to `/topics/{threadId}?expanded_draft={draftId}`
 
@@ -535,9 +538,9 @@ Extract the `draftId` from the `expanded_draft` query parameter in the redirect 
 
 Send the previously created draft. This is the step that actually delivers the reply. Uses Rails method override (`_method=patch`) because `POST /messages/{id}` without it returns 404 (no create route exists for that path).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `draftId` | string | path | Draft message ID (from Step 1 `expanded_draft` param) |
+| Parameter | Type   | Location | Description                                           |
+| --------- | ------ | -------- | ----------------------------------------------------- |
+| `draftId` | string | path     | Draft message ID (from Step 1 `expanded_draft` param) |
 
 **Headers:** Must include the Turbo Stream Accept header and standard origin headers.
 
@@ -550,17 +553,17 @@ Referer: https://app.hey.com/topics/{threadId}
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | **Yes** | Must be `patch` (Rails method override -- without this, returns 404) |
-| `acting_sender_id` | string | Yes | Your Hey account ID |
-| `remember_last_sender` | string | No | `true` to persist sender choice |
-| `entry[addressed][directly][]` | string | Yes | Recipient email(s) -- NOT pre-populated in draft |
-| `message[subject]` | string | Yes | Reply subject (e.g. `Re: Original Subject`) -- NOT pre-populated in draft |
-| `message[content]` | string | Yes | Reply body (HTML, e.g. `<div>Reply text</div>`) |
-| `entry[scheduled_delivery]` | string | No | `false` for immediate send |
-| `entry[scheduled_bubble_up]` | string | No | `false` to skip bubble-up scheduling |
-| `commit` | string | **Yes** | Must be `Send email` -- triggers actual delivery |
+| Field                          | Type   | Required | Description                                                               |
+| ------------------------------ | ------ | -------- | ------------------------------------------------------------------------- |
+| `_method`                      | string | **Yes**  | Must be `patch` (Rails method override -- without this, returns 404)      |
+| `acting_sender_id`             | string | Yes      | Your Hey account ID                                                       |
+| `remember_last_sender`         | string | No       | `true` to persist sender choice                                           |
+| `entry[addressed][directly][]` | string | Yes      | Recipient email(s) -- NOT pre-populated in draft                          |
+| `message[subject]`             | string | Yes      | Reply subject (e.g. `Re: Original Subject`) -- NOT pre-populated in draft |
+| `message[content]`             | string | Yes      | Reply body (HTML, e.g. `<div>Reply text</div>`)                           |
+| `entry[scheduled_delivery]`    | string | No       | `false` for immediate send                                                |
+| `entry[scheduled_bubble_up]`   | string | No       | `false` to skip bubble-up scheduling                                      |
+| `commit`                       | string | **Yes**  | Must be `Send email` -- triggers actual delivery                          |
 
 > **Important**: Recipients (`entry[addressed][directly][]`) and subject (`message[subject]`) are NOT pre-populated in the draft. You must include them in this request or the send will fail silently.
 
@@ -576,9 +579,9 @@ Referer: https://app.hey.com/topics/{threadId}
 
 Move an email to Set Aside.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Entry ID    |
 
 **Response:** 200 OK or redirect
 
@@ -588,9 +591,9 @@ Move an email to Set Aside.
 
 Remove an email from Set Aside.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Entry ID    |
 
 **Response:** 200 OK or redirect
 
@@ -600,9 +603,9 @@ Remove an email from Set Aside.
 
 Move an email to Reply Later.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Entry ID    |
 
 **Response:** 200 OK or redirect
 
@@ -618,20 +621,20 @@ Move an email to Reply Later.
 
 Move postings between boxes (used for "Done" action in Reply Later and Set Aside).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `box_id` | string | query | Destination box ID (see values below) |
+| Parameter | Type   | Location | Description                           |
+| --------- | ------ | -------- | ------------------------------------- |
+| `box_id`  | string | query    | Destination box ID (see values below) |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `posting_ids` | string | Yes | Comma-separated posting IDs to move |
+| Field         | Type   | Required | Description                         |
+| ------------- | ------ | -------- | ----------------------------------- |
+| `posting_ids` | string | Yes      | Comma-separated posting IDs to move |
 
 **Box ID Values:**
 
-| Value | Description |
-|-------|-------------|
+| Value     | Description                                        |
+| --------- | -------------------------------------------------- |
 | `2145533` | Imbox/Done (removes from Reply Later or Set Aside) |
 
 > **Note**: The `box_id` value may vary per account. Capture from the form action in the Hey.com UI.
@@ -646,9 +649,9 @@ Move postings between boxes (used for "Done" action in Reply Later and Set Aside
 
 Mark an email as read.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Entry ID    |
 
 **Response:** 200 OK or redirect
 
@@ -658,9 +661,9 @@ Mark an email as read.
 
 Mark an email as unread.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Entry ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Entry ID    |
 
 **Response:** 200 OK or redirect
 
@@ -670,19 +673,19 @@ Mark an email as unread.
 
 Screen in (approve) or screen out (reject) a sender. When approving, optionally direct future emails to a non-default destination (Feed or Paper Trail).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Clearance ID (from screener page HTML) |
+| Parameter | Type   | Location | Description                            |
+| --------- | ------ | -------- | -------------------------------------- |
+| `id`      | string | path     | Clearance ID (from screener page HTML) |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | Yes | `patch` |
-| `status` | string | Yes | `approved` (screen in) or `denied` (screen out) |
-| `designation_box_id` | string | No | Account-specific box ID. When omitted with `status=approved`, future emails land in Imbox (default). Set to the Feed or Paper Trail `box_id` to route there instead. Ignored when `status=denied`. |
-| `mark_topics_as_seen` | string | No | Set to `true` alongside `status=approved` to also clear any "New for you" dots from the new sender's existing threads. Used by the UI's "Screen in & Mark Seen" affordance. |
-| `reply_to_topic_id` | string | No | Topic ID. When set alongside `status=approved`, the UI opens the reply composer for that thread after approving. |
+| Field                 | Type   | Required | Description                                                                                                                                                                                        |
+| --------------------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_method`             | string | Yes      | `patch`                                                                                                                                                                                            |
+| `status`              | string | Yes      | `approved` (screen in) or `denied` (screen out)                                                                                                                                                    |
+| `designation_box_id`  | string | No       | Account-specific box ID. When omitted with `status=approved`, future emails land in Imbox (default). Set to the Feed or Paper Trail `box_id` to route there instead. Ignored when `status=denied`. |
+| `mark_topics_as_seen` | string | No       | Set to `true` alongside `status=approved` to also clear any "New for you" dots from the new sender's existing threads. Used by the UI's "Screen in & Mark Seen" affordance.                        |
+| `reply_to_topic_id`   | string | No       | Topic ID. When set alongside `status=approved`, the UI opens the reply composer for that thread after approving.                                                                                   |
 
 > **Box IDs are account-specific** and must be discovered at runtime by reading the bulk-action forms on `/imbox` and matching `data-bulk-actions-target` (e.g. `feedboxButton`, `trailboxButton`) to the `box_id` query string in the form action. Same mechanism already used for `hey_move_to`.
 
@@ -696,16 +699,16 @@ Change the clearance status of a contact who already exists in your Hey account.
 
 This is the surface for blocking an **already-approved** sender. For senders pending in the Screener (no contact yet), use `POST /clearances/{clearanceId}` instead.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `contactId` | string | path | Contact ID (`/contacts/{id}`, surfaced as `a[href]` on search results, thread sender names, and screener entries) |
-| `status` | string | query | `denied` (screen out) or `approved` (re-approve a previously screened-out contact) |
+| Parameter   | Type   | Location | Description                                                                                                       |
+| ----------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `contactId` | string | path     | Contact ID (`/contacts/{id}`, surfaced as `a[href]` on search results, thread sender names, and screener entries) |
+| `status`    | string | query    | `denied` (screen out) or `approved` (re-approve a previously screened-out contact)                                |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | Yes | `put` (Rails method override; bare POST returns 404) |
+| Field     | Type   | Required | Description                                          |
+| --------- | ------ | -------- | ---------------------------------------------------- |
+| `_method` | string | Yes      | `put` (Rails method override; bare POST returns 404) |
 
 **Response:** 200 OK or redirect
 
@@ -719,17 +722,17 @@ This is the surface for blocking an **already-approved** sender. For senders pen
 
 The contact page's "Change delivery settings" menu, loaded into `<turbo-frame id="contact_box_settings">`. It shows where Hey delivers this sender's mail.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `contactId` | string | path | Contact ID (see `findContactIdByEmail`) |
+| Parameter   | Type   | Location | Description                             |
+| ----------- | ------ | -------- | --------------------------------------- |
+| `contactId` | string | path     | Contact ID (see `findContactIdByEmail`) |
 
 **Response:** HTML. Under the heading "Deliver their emails to…", one button per destination with `role="menuitemradio"` and `data-bridge-group="deliver"`. The current destination has `aria-checked="true"` and `data-bridge-selected="true"`, and its wrapper has `action-group__item--selected`:
 
-| Button class | Destination |
-|--------------|-------------|
-| `action-group__action--imbox` | Imbox |
-| `action-group__action--feedbox` | The Feed |
-| `action-group__action--trailbox` | Paper Trail |
+| Button class                         | Destination  |
+| ------------------------------------ | ------------ |
+| `action-group__action--imbox`        | Imbox        |
+| `action-group__action--feedbox`      | The Feed     |
+| `action-group__action--trailbox`     | Paper Trail  |
 | `action-group__action--screened-out` | Screened Out |
 
 A second group, `data-bridge-group="display"`, holds "Separately" and bundled display options and is not part of the destination.
@@ -742,15 +745,15 @@ A second group, `data-bridge-group="display"`, holds "Separately" and bundled di
 
 Route a contact's future mail to a box. Posted by the non-selected destination buttons in the box settings menu.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `boxId` | string | path | Account-specific box ID (Feed or Paper Trail), as in `/postings/moves` |
+| Parameter | Type   | Location | Description                                                            |
+| --------- | ------ | -------- | ---------------------------------------------------------------------- |
+| `boxId`   | string | path     | Account-specific box ID (Feed or Paper Trail), as in `/postings/moves` |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `contact_id` | string | Yes | Contact ID |
+| Field        | Type   | Required | Description |
+| ------------ | ------ | -------- | ----------- |
+| `contact_id` | string | Yes      | Contact ID  |
 
 > Documented from the captured form. Not used by the MCP.
 
@@ -760,29 +763,30 @@ Route a contact's future mail to a box. Posted by the non-selected destination b
 
 Move emails between Hey.com boxes (Imbox, Feed, Paper Trail, Set Aside, Reply Later). This is the general-purpose box move endpoint used by Hey's web UI for all inter-box moves.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `box_id` | string | query | Target box ID (account-specific, extracted from page HTML) |
+| Parameter | Type   | Location | Description                                                |
+| --------- | ------ | -------- | ---------------------------------------------------------- |
+| `box_id`  | string | query    | Target box ID (account-specific, extracted from page HTML) |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `posting_ids` | string | Yes | Posting ID(s) to move (comma-separated for multiple) |
+| Field         | Type   | Required | Description                                          |
+| ------------- | ------ | -------- | ---------------------------------------------------- |
+| `posting_ids` | string | Yes      | Posting ID(s) to move (comma-separated for multiple) |
 
 **Box targets** (identified by `data-bulk-actions-target` attribute on the form element):
 
-| Target | Attribute | Description |
-|--------|-----------|-------------|
-| Imbox / Done | `doneButton` or `imboxButton` | Move to Imbox |
-| Feed | `feedboxButton` | Move to The Feed |
-| Set Aside | `asideboxButton` | Move to Set Aside |
-| Reply Later | `laterboxButton` | Move to Reply Later |
-| Paper Trail | `trailboxButton` | Move to Paper Trail |
+| Target       | Attribute                     | Description         |
+| ------------ | ----------------------------- | ------------------- |
+| Imbox / Done | `doneButton` or `imboxButton` | Move to Imbox       |
+| Feed         | `feedboxButton`               | Move to The Feed    |
+| Set Aside    | `asideboxButton`              | Move to Set Aside   |
+| Reply Later  | `laterboxButton`              | Move to Reply Later |
+| Paper Trail  | `trailboxButton`              | Move to Paper Trail |
 
 > **Note**: The `box_id` is account-specific and cannot be hardcoded. Extract it from page HTML by finding forms with `action` containing `/postings/moves` and matching the `data-bulk-actions-target` attribute.
 
 **Example** (move to Paper Trail):
+
 ```
 POST /postings/moves?box_id=2145537
 Content-Type: application/x-www-form-urlencoded
@@ -798,38 +802,40 @@ posting_ids=1180230233
 
 Schedule a single topic to bubble back up to Imbox. This is the canonical endpoint — verified against the live Hey UI (every slot button on the bubble-up menu posts here).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `topicId` | string | path | **Topic ID** (NOT posting ID — they are different numbers and posting IDs return 404) |
-| `slot` | string | query | When to bubble up (see values below). Omit for `now` — use `/topics/{topicId}/bubble_up_now` instead. |
-| `waiting_on` | boolean | query | If `true`, makes bubble-up conditional on no reply (use with `slot=custom`) |
+| Parameter    | Type    | Location | Description                                                                                           |
+| ------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `topicId`    | string  | path     | **Topic ID** (NOT posting ID — they are different numbers and posting IDs return 404)                 |
+| `slot`       | string  | query    | When to bubble up (see values below). Omit for `now` — use `/topics/{topicId}/bubble_up_now` instead. |
+| `waiting_on` | boolean | query    | If `true`, makes bubble-up conditional on no reply (use with `slot=custom`)                           |
 
 **POST Body (for `custom` slot):**
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
+| Field  | Type   | Required         | Description               |
+| ------ | ------ | ---------------- | ------------------------- |
 | `date` | string | Yes (for custom) | Date in YYYY-MM-DD format |
 
 **Slot Values:**
 
-| Value | Description | Endpoint |
-|-------|-------------|----------|
-| `now` | Immediately | `POST /topics/{topicId}/bubble_up_now` (no `slot` query param) |
-| `today` | Later today (typically 18:00) | `POST /topics/{topicId}/bubble_up?slot=today` |
-| `tomorrow` | Tomorrow morning (typically 08:00) | `POST /topics/{topicId}/bubble_up?slot=tomorrow` |
-| `weekend` | This weekend (typically Saturday 08:00) | `POST /topics/{topicId}/bubble_up?slot=weekend` |
-| `next_week` | Next week (typically Monday 08:00) | `POST /topics/{topicId}/bubble_up?slot=next_week` |
-| `surprise_me` | Random time chosen by Hey | `POST /topics/{topicId}/bubble_up?slot=surprise_me` |
-| `custom` | Specific date (requires `date` in POST body) | `POST /topics/{topicId}/bubble_up?slot=custom` |
+| Value         | Description                                  | Endpoint                                                       |
+| ------------- | -------------------------------------------- | -------------------------------------------------------------- |
+| `now`         | Immediately                                  | `POST /topics/{topicId}/bubble_up_now` (no `slot` query param) |
+| `today`       | Later today (typically 18:00)                | `POST /topics/{topicId}/bubble_up?slot=today`                  |
+| `tomorrow`    | Tomorrow morning (typically 08:00)           | `POST /topics/{topicId}/bubble_up?slot=tomorrow`               |
+| `weekend`     | This weekend (typically Saturday 08:00)      | `POST /topics/{topicId}/bubble_up?slot=weekend`                |
+| `next_week`   | Next week (typically Monday 08:00)           | `POST /topics/{topicId}/bubble_up?slot=next_week`              |
+| `surprise_me` | Random time chosen by Hey                    | `POST /topics/{topicId}/bubble_up?slot=surprise_me`            |
+| `custom`      | Specific date (requires `date` in POST body) | `POST /topics/{topicId}/bubble_up?slot=custom`                 |
 
 **Examples:**
 
 Standard bubble-up:
+
 ```
 POST /topics/1998225494/bubble_up?slot=tomorrow
 ```
 
 Custom date:
+
 ```
 POST /topics/1998225494/bubble_up?slot=custom
 Content-Type: application/x-www-form-urlencoded
@@ -838,6 +844,7 @@ date=2026-01-28
 ```
 
 Conditional bubble-up (if no reply by date):
+
 ```
 POST /topics/1998225494/bubble_up?slot=custom&waiting_on=true
 Content-Type: application/x-www-form-urlencoded
@@ -846,6 +853,7 @@ date=2026-01-28
 ```
 
 To pop/dismiss a bubble:
+
 ```
 DELETE /topics/1998225494/bubble_up
 ```
@@ -860,9 +868,9 @@ DELETE /topics/1998225494/bubble_up
 
 Ignore/mute a thread (stop receiving notifications).
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Posting ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Posting ID  |
 
 **Response:** 200 OK or redirect
 
@@ -872,9 +880,9 @@ Ignore/mute a thread (stop receiving notifications).
 
 Un-ignore/unmute a thread.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Posting ID |
+| Parameter | Type   | Location | Description |
+| --------- | ------ | -------- | ----------- |
+| `id`      | string | path     | Posting ID  |
 
 **Response:** 200 OK or redirect
 
@@ -888,15 +896,15 @@ Un-ignore/unmute a thread.
 
 Move a thread to Trash. Applied to any single entry within the thread; Hey propagates the status to the whole thread server-side.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `entryId` | string | path | Entry ID (any entry from the thread page) |
+| Parameter | Type   | Location | Description                               |
+| --------- | ------ | -------- | ----------------------------------------- |
+| `entryId` | string | path     | Entry ID (any entry from the thread page) |
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `_method` | string | Yes | `put` |
+| Field     | Type   | Required | Description |
+| --------- | ------ | -------- | ----------- |
+| `_method` | string | Yes      | `put`       |
 
 **Response:** 200 OK or redirect
 
@@ -926,9 +934,9 @@ Trash one or more Paper Trail bundle items (postings with no thread). This is th
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `posting_ids` | string | Yes | Comma-separated posting IDs |
+| Field         | Type   | Required | Description                 |
+| ------------- | ------ | -------- | --------------------------- |
+| `posting_ids` | string | Yes      | Comma-separated posting IDs |
 
 **Response:** 200 OK or redirect
 
@@ -938,9 +946,9 @@ Trash one or more Paper Trail bundle items (postings with no thread). This is th
 
 Mark a thread as unseen/unread.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
+| Parameter | Type   | Location | Description     |
+| --------- | ------ | -------- | --------------- |
+| `id`      | string | path     | Topic/Thread ID |
 
 **Response:** 200 OK or redirect
 
@@ -958,9 +966,9 @@ Clear the "New for you" dot for one or more postings.
 
 **Content-Type:** `application/x-www-form-urlencoded`
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `posting_ids` | string | Yes | Posting ID(s), comma-separated for batch |
+| Field         | Type   | Required | Description                              |
+| ------------- | ------ | -------- | ---------------------------------------- |
+| `posting_ids` | string | Yes      | Posting ID(s), comma-separated for batch |
 
 **Response:** 200 OK or redirect
 
@@ -970,9 +978,9 @@ Clear the "New for you" dot for one or more postings.
 
 Acknowledge every currently-new item in a box at once — equivalent to clicking "Mark all as seen" at the top of the Imbox's "New for you" tray. Creates a single Observation record; no per-posting body required.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `boxId` | string | path | Account-specific Imbox box ID (extract from `/imbox` page's `data-bulk-actions-target="imboxButton"` form action). |
+| Parameter | Type   | Location | Description                                                                                                        |
+| --------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `boxId`   | string | path     | Account-specific Imbox box ID (extract from `/imbox` page's `data-bulk-actions-target="imboxButton"` form action). |
 
 **Body:** none (just the CSRF header via `X-CSRF-Token`).
 
@@ -996,9 +1004,9 @@ List all labels/folders.
 
 View emails with a specific label.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Folder/Label ID |
+| Parameter | Type   | Location | Description     |
+| --------- | ------ | -------- | --------------- |
+| `id`      | string | path     | Folder/Label ID |
 
 **Response:** HTML page with labelled emails
 
@@ -1016,10 +1024,10 @@ Get the navigation menu (includes all folders/labels).
 
 Add a label to a thread.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
-| `folder_id` | string | query | Label/folder ID to apply |
+| Parameter   | Type   | Location | Description              |
+| ----------- | ------ | -------- | ------------------------ |
+| `id`        | string | path     | Topic/Thread ID          |
+| `folder_id` | string | query    | Label/folder ID to apply |
 
 **Response:** 200 OK or redirect
 
@@ -1029,10 +1037,10 @@ Add a label to a thread.
 
 Remove a label from a thread.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
-| `folder_id` | string | query | Label/folder ID to remove |
+| Parameter   | Type   | Location | Description               |
+| ----------- | ------ | -------- | ------------------------- |
+| `id`        | string | path     | Topic/Thread ID           |
+| `folder_id` | string | query    | Label/folder ID to remove |
 
 **Response:** 200 OK or redirect
 
@@ -1052,9 +1060,9 @@ List all collections.
 
 View emails in a specific collection.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Collection ID |
+| Parameter | Type   | Location | Description   |
+| --------- | ------ | -------- | ------------- |
+| `id`      | string | path     | Collection ID |
 
 **Response:** HTML page with collection emails
 
@@ -1064,10 +1072,10 @@ View emails in a specific collection.
 
 Add a thread to a collection.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
-| `collection_id` | string | query | Collection ID to add to |
+| Parameter       | Type   | Location | Description             |
+| --------------- | ------ | -------- | ----------------------- |
+| `id`            | string | path     | Topic/Thread ID         |
+| `collection_id` | string | query    | Collection ID to add to |
 
 **Response:** 200 OK or redirect
 
@@ -1077,10 +1085,10 @@ Add a thread to a collection.
 
 Remove a thread from a collection.
 
-| Parameter | Type | Location | Description |
-|-----------|------|----------|-------------|
-| `id` | string | path | Topic/Thread ID |
-| `collection_id` | string | query | Collection ID to remove from |
+| Parameter       | Type   | Location | Description                  |
+| --------------- | ------ | -------- | ---------------------------- |
+| `id`            | string | path     | Topic/Thread ID              |
+| `collection_id` | string | query    | Collection ID to remove from |
 
 **Response:** 200 OK or redirect
 
@@ -1102,6 +1110,7 @@ The compose page contains the sender selection dropdown, used to determine the u
 ```
 
 To extract account info:
+
 - **Sender ID**: Get `value` attribute from the selected `<option>`
 - **Sender Email**: Get text content from the selected `<option>`
 - **All self-aliases**: Iterate every `<option>` in the select. Each option text is one of the account's sender aliases. Reply-recipient resolution (`hey_reply`) must treat all of them as "self" — otherwise a thread whose latest prior message came from a secondary alias is mistaken for an external sender and the reply loops back to the user.
@@ -1132,34 +1141,35 @@ Standard list views (Imbox, Feed, Paper Trail, Set Aside) use `article.posting`:
 
 ### View-Specific Differences
 
-| View | CSS Classes | Notes |
-|------|-------------|-------|
-| `/imbox`, `/feedbox`, `/paper_trail` | `article.posting` | Standard list view |
-| `/set_aside` | `article.bulk-actions__container.posting` | Has both classes |
-| `/reply_later` | `article.bulk-actions__container` | "Focus & Reply" view - **missing** `.posting` class |
-| `/entries/drafts` | `article.posting` (no `data-identifier`/`data-entry-id`) | No `/topics/` link either — the only ID-bearing link is `/messages/{id}/edit`. See ID Types below |
-| Imbox parking tray | `presentation` elements | Shows Reply Later + Set Aside at bottom of imbox |
+| View                                 | CSS Classes                                              | Notes                                                                                             |
+| ------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `/imbox`, `/feedbox`, `/paper_trail` | `article.posting`                                        | Standard list view                                                                                |
+| `/set_aside`                         | `article.bulk-actions__container.posting`                | Has both classes                                                                                  |
+| `/reply_later`                       | `article.bulk-actions__container`                        | "Focus & Reply" view - **missing** `.posting` class                                               |
+| `/entries/drafts`                    | `article.posting` (no `data-identifier`/`data-entry-id`) | No `/topics/` link either — the only ID-bearing link is `/messages/{id}/edit`. See ID Types below |
+| Imbox parking tray                   | `presentation` elements                                  | Shows Reply Later + Set Aside at bottom of imbox                                                  |
 
 ### Parsing Emails
 
 To reliably extract emails from all views, use this selector:
 
-```javascript
+```css
 article.posting, article.bulk-actions__container[data-identifier]
 ```
 
 Key data attributes:
+
 - `data-identifier` - Posting ID (most reliable ID)
 - `data-list-name` - View type (`asidebox`, `laterbox`, etc.)
 - `data-box-kind` - Box type identifier
 
 ### ID Types
 
-| ID Type | Source | Used For |
-|---------|--------|----------|
-| `postingId` | `data-identifier` attribute | `/postings/{id}/*` operations |
-| `topicId` | Link href `/topics/{id}` | `/topics/{id}/*` operations (trash, labels, etc.) |
-| `entryId` | URL fragment `#__entry_{id}` | `/entries/{id}/*` operations (set_aside, reply_later) |
+| ID Type      | Source                          | Used For                                                                                                                                                                                        |
+| ------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postingId`  | `data-identifier` attribute     | `/postings/{id}/*` operations                                                                                                                                                                   |
+| `topicId`    | Link href `/topics/{id}`        | `/topics/{id}/*` operations (trash, labels, etc.)                                                                                                                                               |
+| `entryId`    | URL fragment `#__entry_{id}`    | `/entries/{id}/*` operations (set_aside, reply_later)                                                                                                                                           |
 | (draft) `id` | Link href `/messages/{id}/edit` | `/messages/{id}` (edit/send) and `/entries/drafts/{id}` (delete) — used only as a last-resort fallback when no topic/entry/posting ID is present, which is always the case on `/entries/drafts` |
 
 ---
@@ -1184,40 +1194,40 @@ When a session expires, requests return a 302 redirect to `/sign_in`. The mcp-he
 
 ## Changelog
 
-| Date | Change |
-|------|--------|
-| 2025-12 | Cookie name changed from `_hey_session` to `session_token` |
-| 2025-01 | Documented correct bubble up endpoint as `/postings/bubble_up?posting_ids[]={id}` |
-| 2025-01 | Documented compose page URL as `/messages/new` |
-| 2026-01 | Documented Reply Later "Focus & Reply" view uses different CSS class (`bulk-actions__container` only, no `posting` class) |
-| 2026-01 | Added view-specific HTML differences table and parsing guidance |
-| 2026-01 | Compose page sender selection changed from `<input>` elements to `<select>` dropdown; email now in option text content |
-| 2026-01 | **BREAKING**: Reply Later "Done" action uses `POST /postings/moves?box_id={boxId}` with `posting_ids` form field, NOT `DELETE /entries/{id}/reply_later` |
-| 2026-01 | Added Paper Trail bundles endpoint: `GET /postings/{id}/bundles/unseen` for grouped transactional emails |
-| 2026-01 | Added new bubble-up slot values: `surprise_me` (random time), `custom` (specific date with `date` POST body) |
-| 2026-01 | Added `waiting_on=true` query parameter for conditional bubble-up (only bubble up if no reply by date) |
-| 2026-03 | **BREAKING**: Send endpoint changed from `POST /entries` to `POST /messages` (former returns 404) |
-| 2026-03 | Send and reply endpoints require browser form headers, not Ajax headers (causes silent failures) |
-| 2026-03 | **BREAKING**: Reply is a two-step flow: (1) `POST /entries/{id}/replies` creates a draft (302 with `expanded_draft={draftId}`), (2) `POST /messages/{draftId}` with `_method=patch`, Turbo Stream Accept header, `commit=Send email`, recipients, and subject sends the draft. Step 1 alone only creates a draft |
-| 2026-03 | Reply Step 2 requires `_method=patch` (Rails method override) -- without it, `POST /messages/{id}` returns 404 |
-| 2026-03 | Reply draft does not pre-populate recipients or subject -- both must be included in Step 2 PATCH |
-| 2026-03 | Draft send form discovered at `/topics/{threadId}/toolbar?expanded_draft={draftId}` (lazy-loaded Turbo Frame), not on main topic page |
-| 2026-04 | Documented that `GET /messages/{id}.text` returns multipart MIME including base64 attachments and `text/calendar` parts; surfaced via new `hey_download_attachment` and `hey_get_calendar_invite` tools |
-| 2026-05 | **BREAKING**: Move to Paper Trail uses `POST /topics/{id}/moves?box_id={ptBoxId}` (thread view) or `POST /postings/moves?box_id={ptBoxId}` with `posting_ids` (list view), NOT `POST /topics/{id}/status/paper_trail` (which never existed). `box_id` is account-specific |
-| 2026-05 | Documented `POST /postings/moves` and `POST /topics/{id}/moves` as the box-move endpoints for inter-box moves (Imbox, Feed, Paper Trail, Set Aside, Reply Later) |
-| 2026-05 | **BREAKING**: Status endpoints (`/topics/{id}/status/trashed`, `active`, `spam`, `ham`) now require `_method=put` form field (Rails PUT override). Bare POST returns 404 |
-| 2026-05 | **BREAKING**: Set Aside and Reply Later now use `POST /topics/{id}/moves?box_id={boxId}` instead of `PUT /entries/{id}/set_aside` and `PUT /entries/{id}/reply_later` |
-| 2026-05 | **BREAKING**: Label removal uses `POST /topics/{id}/filings/{filingId}` with `_method=delete`. Filing ID obtained from `/topics/{id}/filings` (Turbo Frame). Old `DELETE /topics/{id}/filings?folder_id={labelId}` returns 404 |
-| 2026-05 | Documented Hey.com entity model: Posting (list item), Topic (thread), Entry (single message) use different endpoint patterns |
-| 2026-05 | `/messages/{id}.text` requires entry/message ID, not topic ID. Added `resolveMessageId` to resolve topic IDs to message IDs via the topic page HTML |
-| 2026-05 | Documented `POST /clearances/{id}` optional `designation_box_id` field — routes approved senders' future emails into Feed or Paper Trail (omit for Imbox default). Also captured `mark_topics_as_seen` and `reply_to_topic_id` variants (not yet surfaced via MCP). |
-| 2026-05 | **BREAKING**: Status endpoints moved from `POST /topics/{id}/status/*` to `POST /entries/{entryId}/status/*` with `_method=put`. The topic-based paths now return 404. MCP `setTopicStatus` resolves the topic to one of its entries by reading `/topics/{id}` and grepping `/entries/(\d+)/status/` from the form actions. |
-| 2026-05-11 | Fix: `hey_reply` recipient resolution now treats every entry in the `acting_sender_id` dropdown as a self-alias, preventing replies from looping back to a user's secondary address when the latest prior thread message was sent from that alias. |
-| 2026-05 | Documented `POST /postings/trash` with `posting_ids` for trashing Paper Trail bundle items (the only destructive action bundles expose; spam/block is unavailable). MCP `hey_set_status(action=trash)` falls back to this when no entry can be resolved. |
-| 2026-05 | Documented "New for you" tray endpoints: `POST /postings/seen` with `posting_ids` (per-posting) and `POST /boxes/{boxId}/observation` (bulk for an entire box). Surfaced via new `hey_mark_seen` MCP tool (optional `posting_id` switches per-posting vs bulk). Distinct from per-entry read state and from the existing `POST /topics/{id}/unseen` toggle. |
-| 2026-05 | Documented `POST /contacts/{contactId}/clearance?status={approved|denied}` with `_method=put` — the contact-page surface for blocking an already-approved sender without flagging emails as spam. MCP `hey_screen(action=reject)` now falls back to this endpoint via `findContactIdByEmail` when the sender is not pending in the screener. |
-| 2026-05-11 | **BREAKING (MCP)**: Bubble-up MCP tools (`hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble`) renamed their `posting_id` parameter to `topic_id`. Empirically verified against the live Hey UI: every bubble-up form on `/topics/{id}/bubble_up/menu` posts to `/topics/{topicId}/bubble_up*` — passing a posting ID yields 404. Removed the `/postings/bubble_up?posting_ids[]=` fallback (it accepted a different ID type and masked the 404 signal). |
-| 2026-07-12 | Added draft management: `POST /messages` with `entry[status]=drafted` (no `commit`) creates a draft and returns its ID via the `Location` header on a `204`; `POST /messages/{id}` with `_method=patch` and `entry[status]=drafted` edits it; `POST /entries/drafts/{id}` with `_method=delete` removes it permanently (no trash/restore). Verified live via Chrome network capture and a raw authenticated `fetch()`. Surfaced via new `hey_save_draft`, `hey_edit_draft`, `hey_delete_draft` MCP tools. |
-| 2026-07-12 | **Fix**: `hey_list_emails(folder="drafts")` was silently returning zero results — `extractEmailsFromHtml` only recognised `/topics/{id}` links for ID extraction, but draft rows carry no `data-identifier`/`data-entry-id` and no `/topics/` link, only `/messages/{id}/edit`. Added a message-ID fallback so drafts are no longer dropped. |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2025-12    | Cookie name changed from `_hey_session` to `session_token`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 2025-01    | Documented correct bubble up endpoint as `/postings/bubble_up?posting_ids[]={id}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 2025-01    | Documented compose page URL as `/messages/new`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 2026-01    | Documented Reply Later "Focus & Reply" view uses different CSS class (`bulk-actions__container` only, no `posting` class)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-01    | Added view-specific HTML differences table and parsing guidance                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-01    | Compose page sender selection changed from `<input>` elements to `<select>` dropdown; email now in option text content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 2026-01    | **BREAKING**: Reply Later "Done" action uses `POST /postings/moves?box_id={boxId}` with `posting_ids` form field, NOT `DELETE /entries/{id}/reply_later`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2026-01    | Added Paper Trail bundles endpoint: `GET /postings/{id}/bundles/unseen` for grouped transactional emails                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2026-01    | Added new bubble-up slot values: `surprise_me` (random time), `custom` (specific date with `date` POST body)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-01    | Added `waiting_on=true` query parameter for conditional bubble-up (only bubble up if no reply by date)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 2026-03    | **BREAKING**: Send endpoint changed from `POST /entries` to `POST /messages` (former returns 404)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 2026-03    | Send and reply endpoints require browser form headers, not Ajax headers (causes silent failures)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-03    | **BREAKING**: Reply is a two-step flow: (1) `POST /entries/{id}/replies` creates a draft (302 with `expanded_draft={draftId}`), (2) `POST /messages/{draftId}` with `_method=patch`, Turbo Stream Accept header, `commit=Send email`, recipients, and subject sends the draft. Step 1 alone only creates a draft                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-03    | Reply Step 2 requires `_method=patch` (Rails method override) -- without it, `POST /messages/{id}` returns 404                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 2026-03    | Reply draft does not pre-populate recipients or subject -- both must be included in Step 2 PATCH                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-03    | Draft send form discovered at `/topics/{threadId}/toolbar?expanded_draft={draftId}` (lazy-loaded Turbo Frame), not on main topic page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2026-04    | Documented that `GET /messages/{id}.text` returns multipart MIME including base64 attachments and `text/calendar` parts; surfaced via new `hey_download_attachment` and `hey_get_calendar_invite` tools                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 2026-05    | **BREAKING**: Move to Paper Trail uses `POST /topics/{id}/moves?box_id={ptBoxId}` (thread view) or `POST /postings/moves?box_id={ptBoxId}` with `posting_ids` (list view), NOT `POST /topics/{id}/status/paper_trail` (which never existed). `box_id` is account-specific                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-05    | Documented `POST /postings/moves` and `POST /topics/{id}/moves` as the box-move endpoints for inter-box moves (Imbox, Feed, Paper Trail, Set Aside, Reply Later)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2026-05    | **BREAKING**: Status endpoints (`/topics/{id}/status/trashed`, `active`, `spam`, `ham`) now require `_method=put` form field (Rails PUT override). Bare POST returns 404                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2026-05    | **BREAKING**: Set Aside and Reply Later now use `POST /topics/{id}/moves?box_id={boxId}` instead of `PUT /entries/{id}/set_aside` and `PUT /entries/{id}/reply_later`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2026-05    | **BREAKING**: Label removal uses `POST /topics/{id}/filings/{filingId}` with `_method=delete`. Filing ID obtained from `/topics/{id}/filings` (Turbo Frame). Old `DELETE /topics/{id}/filings?folder_id={labelId}` returns 404                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 2026-05    | Documented Hey.com entity model: Posting (list item), Topic (thread), Entry (single message) use different endpoint patterns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-05    | `/messages/{id}.text` requires entry/message ID, not topic ID. Added `resolveMessageId` to resolve topic IDs to message IDs via the topic page HTML                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 2026-05    | Documented `POST /clearances/{id}` optional `designation_box_id` field — routes approved senders' future emails into Feed or Paper Trail (omit for Imbox default). Also captured `mark_topics_as_seen` and `reply_to_topic_id` variants (not yet surfaced via MCP).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 2026-05    | **BREAKING**: Status endpoints moved from `POST /topics/{id}/status/*` to `POST /entries/{entryId}/status/*` with `_method=put`. The topic-based paths now return 404. MCP `setTopicStatus` resolves the topic to one of its entries by reading `/topics/{id}` and grepping `/entries/(\d+)/status/` from the form actions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-05-11 | Fix: `hey_reply` recipient resolution now treats every entry in the `acting_sender_id` dropdown as a self-alias, preventing replies from looping back to a user's secondary address when the latest prior thread message was sent from that alias.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2026-05    | Documented `POST /postings/trash` with `posting_ids` for trashing Paper Trail bundle items (the only destructive action bundles expose; spam/block is unavailable). MCP `hey_set_status(action=trash)` falls back to this when no entry can be resolved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 2026-05    | Documented "New for you" tray endpoints: `POST /postings/seen` with `posting_ids` (per-posting) and `POST /boxes/{boxId}/observation` (bulk for an entire box). Surfaced via new `hey_mark_seen` MCP tool (optional `posting_id` switches per-posting vs bulk). Distinct from per-entry read state and from the existing `POST /topics/{id}/unseen` toggle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-05    | Documented `POST /contacts/{contactId}/clearance?status={approved\|denied}` with `_method=put` — the contact-page surface for blocking an already-approved sender without flagging emails as spam. MCP `hey_screen(action=reject)` now falls back to this endpoint via `findContactIdByEmail` when the sender is not pending in the screener.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 2026-05-11 | **BREAKING (MCP)**: Bubble-up MCP tools (`hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble`) renamed their `posting_id` parameter to `topic_id`. Empirically verified against the live Hey UI: every bubble-up form on `/topics/{id}/bubble_up/menu` posts to `/topics/{topicId}/bubble_up*` — passing a posting ID yields 404. Removed the `/postings/bubble_up?posting_ids[]=` fallback (it accepted a different ID type and masked the 404 signal).                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2026-07-12 | Added draft management: `POST /messages` with `entry[status]=drafted` (no `commit`) creates a draft and returns its ID via the `Location` header on a `204`; `POST /messages/{id}` with `_method=patch` and `entry[status]=drafted` edits it; `POST /entries/drafts/{id}` with `_method=delete` removes it permanently (no trash/restore). Verified live via Chrome network capture and a raw authenticated `fetch()`. Surfaced via new `hey_save_draft`, `hey_edit_draft`, `hey_delete_draft` MCP tools.                                                                                                                                                                                                                                                                                                                                              |
+| 2026-07-12 | **Fix**: `hey_list_emails(folder="drafts")` was silently returning zero results — `extractEmailsFromHtml` only recognised `/topics/{id}` links for ID extraction, but draft rows carry no `data-identifier`/`data-entry-id` and no `/topics/` link, only `/messages/{id}/edit`. Added a message-ID fallback so drafts are no longer dropped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 2026-09-21 | Added `hey_list_emails(folder="sent")` reading `GET /sent` (confirmed as the send-success redirect target by the existing `classifyRedirect` check in `src/tools/send.ts`). Reuses the same `article.posting` row parser as every other folder. `from` is hardcoded to `"Me"` (always true for a sent item); the name/email the row markup actually surfaces is treated as the recipient and returned under `to`/`toEmail` instead, except when it's the literal placeholder `"Me"` (as seen on Drafts rows), in which case `to` is left unset rather than mislabelling a placeholder as a recipient. **Unverified live**: no Sent-page HTML was available to confirm the `.posting__detail` value is actually the recipient rather than another "Me" placeholder — treat `to`/`toEmail` accuracy as unconfirmed until checked against a real mailbox. |
-| 2026-10 | Documented `GET /contacts/{contactId}/box_settings` (current delivery destination, marked `aria-checked="true"` in the `deliver` group) and `POST /boxes/{boxId}/designations` (change it). The first backs `sender_group` on message results; lookups pair it with `GET /search?q={email}`, are budgeted per tool call and run at most 3 at a time. |
+| 2026-10    | Documented `GET /contacts/{contactId}/box_settings` (current delivery destination, marked `aria-checked="true"` in the `deliver` group) and `POST /boxes/{boxId}/designations` (change it). The first backs `sender_group` on message results; lookups pair it with `GET /search?q={email}`, are budgeted per tool call and run at most 3 at a time.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

@@ -41,11 +41,11 @@ The helper saves session cookies to `data/hey-cookies.json` (mode `600`). Later 
 }
 ```
 
-| Client | Where |
-|--------|-------|
-| Claude Code | `claude mcp add --transport stdio hey --scope user -- bun run /absolute/path/to/mcp-hey/src/index.ts`, or the block above in `.mcp.json` |
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Cursor | `~/.cursor/mcp.json` |
+| Client         | Where                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code    | `claude mcp add --transport stdio hey --scope user -- bun run /absolute/path/to/mcp-hey/src/index.ts`, or the block above in `.mcp.json` |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json`                                                                        |
+| Cursor         | `~/.cursor/mcp.json`                                                                                                                     |
 
 Use absolute paths. GUI apps often lack your shell's PATH, so if you see `spawn bun ENOENT`, set `command` to the output of `which bun` (Homebrew: `/opt/homebrew/bin/bun`).
 
@@ -55,15 +55,15 @@ Use absolute paths. GUI apps often lack your shell's PATH, so if you see `spawn 
 
 37 tools. Parameters, return shapes and errors are in [`docs/TOOLS.md`](docs/TOOLS.md).
 
-| Category | Tools |
-|----------|-------|
-| Read | `hey_list_emails` (imbox, feed, paper_trail, trash, spam, drafts, sent), `hey_imbox_summary`, `hey_list_set_aside`, `hey_list_reply_later`, `hey_list_screener`, `hey_read_email`, `hey_download_attachment`, `hey_get_calendar_invite` |
-| Labels & Collections | `hey_list_labels`, `hey_list_label_emails`, `hey_label`, `hey_list_collections`, `hey_list_collection_emails`, `hey_collection` |
-| Send & drafts | `hey_send_email`, `hey_reply`, `hey_forward`, `hey_save_draft`, `hey_edit_draft`, `hey_delete_draft` |
-| Triage | `hey_set_aside`, `hey_unset_aside`, `hey_reply_later`, `hey_remove_reply_later`, `hey_move_to`, `hey_set_status`, `hey_mark_unseen`, `hey_mark_seen`, `hey_read_status`, `hey_thread_mute` |
-| Bubble up | `hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble` |
-| Screener | `hey_screen`, `hey_screen_by_id` |
-| Search & cache | `hey_search`, `hey_cache_status` |
+| Category             | Tools                                                                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read                 | `hey_list_emails` (imbox, feed, paper_trail, trash, spam, drafts, sent), `hey_imbox_summary`, `hey_list_set_aside`, `hey_list_reply_later`, `hey_list_screener`, `hey_read_email`, `hey_download_attachment`, `hey_get_calendar_invite` |
+| Labels & Collections | `hey_list_labels`, `hey_list_label_emails`, `hey_label`, `hey_list_collections`, `hey_list_collection_emails`, `hey_collection`                                                                                                         |
+| Send & drafts        | `hey_send_email`, `hey_reply`, `hey_forward`, `hey_save_draft`, `hey_edit_draft`, `hey_delete_draft`                                                                                                                                    |
+| Triage               | `hey_set_aside`, `hey_unset_aside`, `hey_reply_later`, `hey_remove_reply_later`, `hey_move_to`, `hey_set_status`, `hey_mark_unseen`, `hey_mark_seen`, `hey_read_status`, `hey_thread_mute`                                              |
+| Bubble up            | `hey_bubble_up`, `hey_bubble_up_if_no_reply`, `hey_pop_bubble`                                                                                                                                                                          |
+| Screener             | `hey_screen`, `hey_screen_by_id`                                                                                                                                                                                                        |
+| Search & cache       | `hey_search`, `hey_cache_status`                                                                                                                                                                                                        |
 
 ## Sender groups
 
@@ -73,11 +73,11 @@ Every message a tool returns carries `sender_group`: where Hey delivers new mail
 
 ## Architecture
 
-| Component | Description |
-|-----------|-------------|
-| MCP server | Bun/TypeScript on MCP TypeScript SDK v2. stdio serves MCP 2026-07-28 and older revisions; about 30 MB idle |
-| Auth helper | Python/pywebview, launched only when cookies are missing or expired |
-| Cache | Local SQLite for messages, threads and full-text search |
+| Component   | Description                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| MCP server  | Bun/TypeScript on MCP TypeScript SDK v2. stdio serves MCP 2026-07-28 and older revisions; about 30 MB idle |
+| Auth helper | Python/pywebview, launched only when cookies are missing or expired                                        |
+| Cache       | Local SQLite for messages, threads and full-text search                                                    |
 
 Requests carry browser-realistic headers, write operations fetch a fresh CSRF token first, and the client backs off on `x-ratelimit`.
 

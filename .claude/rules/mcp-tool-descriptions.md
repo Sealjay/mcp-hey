@@ -1,7 +1,10 @@
 ---
+
 paths:
-  - "src/index.ts"
-  - "docs/TOOLS.md"
+
+- "src/index.ts"
+- "docs/TOOLS.md"
+
 ---
 
 # MCP Tool Description Quality (Glama.ai)
@@ -42,13 +45,13 @@ Every tool definition in `src/index.ts` must include an `annotations` block. The
 
 Per the MCP spec, `destructiveHint` and `idempotentHint` only have meaning when `readOnlyHint: false`. For read-only tools, omit them.
 
-| Tool kind | Annotation block | Examples |
-|-----------|------------------|----------|
-| Read-only against Hey | `{ readOnlyHint: true, openWorldHint: true }` | `hey_list_emails`, `hey_read_email`, `hey_search`, `hey_imbox_summary` |
-| Read-only against local cache only | `{ readOnlyHint: true, openWorldHint: false }` | `hey_cache_status` |
-| Triage / additive write (reversible, end-state idempotent) | `{ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }` | `hey_set_aside`, `hey_move_to`, `hey_mark_seen`, `hey_label`, `hey_bubble_up` |
-| Creates new artefacts (not idempotent — repeat calls duplicate) | `{ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }` | `hey_send_email`, `hey_reply`, `hey_forward`, `hey_download_attachment` |
-| Destructive (blocks sender, marks spam, hard-to-reverse) | `{ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }` | `hey_set_status` (covers spam), `hey_screen` / `hey_screen_by_id` (covers reject) |
+| Tool kind                                                       | Annotation block                                                                              | Examples                                                                          |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Read-only against Hey                                           | `{ readOnlyHint: true, openWorldHint: true }`                                                 | `hey_list_emails`, `hey_read_email`, `hey_search`, `hey_imbox_summary`            |
+| Read-only against local cache only                              | `{ readOnlyHint: true, openWorldHint: false }`                                                | `hey_cache_status`                                                                |
+| Triage / additive write (reversible, end-state idempotent)      | `{ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }`  | `hey_set_aside`, `hey_move_to`, `hey_mark_seen`, `hey_label`, `hey_bubble_up`     |
+| Creates new artefacts (not idempotent — repeat calls duplicate) | `{ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }` | `hey_send_email`, `hey_reply`, `hey_forward`, `hey_download_attachment`           |
+| Destructive (blocks sender, marks spam, hard-to-reverse)        | `{ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }`   | `hey_set_status` (covers spam), `hey_screen` / `hey_screen_by_id` (covers reject) |
 
 ### Decision rules
 
