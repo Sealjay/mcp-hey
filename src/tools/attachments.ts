@@ -133,6 +133,56 @@ function decodeRfc2047(input: string): string {
   )
 }
 
+/** Decode RFC 2047 words in display fields after parsing structured addresses. */
+export function decodeDisplayHeader(input: string): string {
+  const words = /=\?([^\s?]+)\?([BbQq])\?([\x21-\x3E\x40-\x7E]+)\?=/g
+  let result = ""
+  let offset = 0
+  let previousDecoded = false
+
+  for (const match of input.matchAll(words)) {
+    const [encoded, charset, encoding, payload] = match
+    const end = match.index + encoded.length
+    const isBase64 = encoding.toLowerCase() === "b"
+    const validPayload = isBase64
+      ? payload.length % 4 === 0
+      : !/=(?![0-9a-f]{2})/i.test(payload)
+    let decoded: string | undefined
+    if (
+      encoded.length <= 75 &&
+      validPayload &&
+      (match.index === 0 || /[ \t\r\n]/.test(input[match.index - 1])) &&
+      (end === input.length || /[ \t\r\n]/.test(input[end]))
+    ) {
+      try {
+        const bytes = isBase64
+          ? Uint8Array.from(atob(payload), (byte) => byte.charCodeAt(0))
+          : quotedPrintableToBytes(payload.replace(/_/g, " "))
+        decoded = new TextDecoder(
+          charset as ConstructorParameters<typeof TextDecoder>[0],
+          { fatal: true },
+        ).decode(bytes)
+      } catch {
+        // Preserve an encoded word that cannot be reliably decoded.
+      }
+    }
+
+    const gap = input.slice(offset, match.index)
+    if (
+      !previousDecoded ||
+      decoded === undefined ||
+      !/^[ \t\r\n]*$/.test(gap)
+    ) {
+      result += gap
+    }
+    result += decoded ?? encoded
+    offset = end
+    previousDecoded = decoded !== undefined
+  }
+
+  return result + input.slice(offset)
+}
+
 /** Decode a base64 string into raw bytes. Whitespace is stripped. */
 function base64ToBytes(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, "base64"))
@@ -177,25 +227,45 @@ function decodePartBody(
   return bytes
 }
 
-/**
- * Recursively walk a multipart body and yield leaf parts. Nested
- * multipart/* (alternative, related, mixed, signed) is descended into.
- */
-function walkMultipart(rawMessage: string): MimePart[] {
+type ReadableBody = { type: "text/plain" | "text/html"; text: string }
+
+interface MimeBodySelection {
+  contentId?: string
+  body?: ReadableBody
+}
+
+function normaliseContentId(value: string | undefined): string | undefined {
+  const id = value?.trim()
+  return id?.startsWith("<") && id.endsWith(">") ? id.slice(1, -1) : id
+}
+
+/** Walk the MIME tree once. Keep leaf order for existing attachment IDs. */
+function walkMultipart(rawMessage: string, readableText: boolean) {
   const parts: MimePart[] = []
   let blocks = 0
 
-  const walk = (block: string, depth: number): void => {
+  const walk = (
+    block: string,
+    depth: number,
+    isDigestChild = false,
+  ): MimeBodySelection | undefined => {
     blocks++
     if (depth > MAX_MIME_DEPTH || blocks > MAX_MIME_PARTS) {
       throw new Error("HEY message exceeds MIME nesting or part limits")
     }
     const split = splitHeaderBody(block)
-    if (!split) return
+    if (!split) return undefined
     const { headers, body } = split
 
+    if (isDigestChild && !headers["content-type"]) {
+      headers["content-type"] = "message/rfc822"
+    }
     const contentType = headers["content-type"] || "text/plain"
     const boundary = getHeaderParam(contentType, "boundary")
+    const type = pureMime(contentType)
+    const contentId = readableText
+      ? normaliseContentId(headers["content-id"])
+      : undefined
 
     if (boundary && /^multipart\//i.test(contentType)) {
       if (boundary.length > 70) throw new Error("Invalid HEY MIME boundary")
@@ -204,19 +274,53 @@ function walkMultipart(rawMessage: string): MimePart[] {
         `^--${escaped}(--)?[ \\t]*(?:\\r?\\n|$)`,
         "gm",
       )
+      const related = type === "multipart/related"
+      const digest = type === "multipart/digest"
+      const rootId =
+        related && readableText
+          ? normaliseContentId(getHeaderParam(contentType, "start"))
+          : undefined
+      let selection: ReadableBody | undefined
+      let childIndex = 0
+      let hasParsedChild = false
+      const visitChild = (part: string) => {
+        const child = walk(part, depth + 1, digest)
+        hasParsedChild ||= child !== undefined
+        const isRoot = rootId ? child?.contentId === rootId : childIndex === 0
+        childIndex++
+        if (!child?.body || (related && !isRoot)) return
+        if (
+          !selection ||
+          (type === "multipart/alternative" &&
+            selection.type === "text/html" &&
+            child.body.type === "text/plain")
+        ) {
+          selection = child.body
+        }
+      }
+
       let partStart: number | undefined
       for (const match of body.matchAll(delimiter)) {
         if (partStart !== undefined) {
-          const part = body.slice(partStart, match.index).replace(/\r?\n$/, "")
-          walk(part, depth + 1)
+          visitChild(body.slice(partStart, match.index).replace(/\r?\n$/, ""))
         }
-        if (match[1]) return
+        if (match[1]) {
+          partStart = undefined
+          break
+        }
         partStart = match.index + match[0].length
       }
-      if (partStart !== undefined) walk(body.slice(partStart), depth + 1)
-      return
+      if (partStart !== undefined) visitChild(body.slice(partStart))
+      return readableText && hasParsedChild
+        ? {
+            contentId,
+            body: isAttachmentPart({ headers }) ? undefined : selection,
+          }
+        : undefined
     }
 
+    if (readableText && depth === 0 && type.startsWith("multipart/"))
+      return undefined
     const encoding = headers["content-transfer-encoding"]
     const decoded = decodePartBody(body, encoding)
     const text = /^text\//i.test(contentType)
@@ -224,17 +328,33 @@ function walkMultipart(rawMessage: string): MimePart[] {
         ? decodeText(decoded, contentType)
         : body
       : ""
-    parts.push({ headers, decoded, text })
+    const part = { headers, decoded, text }
+    parts.push(part)
+    if (!readableText || type.startsWith("multipart/")) return undefined
+    return {
+      contentId,
+      body:
+        (type === "text/plain" || type === "text/html") &&
+        !isAttachmentPart(part) &&
+        /\S/.test(text)
+          ? { type, text }
+          : undefined,
+    }
   }
 
-  walk(rawMessage, 0)
-  return parts
+  const selected = walk(rawMessage, 0)
+  if (readableText && !selected) throw new Error("Malformed HEY message source")
+  return { parts, ...(selected?.body ? { readableBody: selected.body } : {}) }
 }
 
 /** Split a MIME message/part into its header block and body. */
 function splitHeaderBody(
   block: string,
 ): { headers: Record<string, string>; body: string } | null {
+  // An empty header area begins with the separating line break.
+  if (block.startsWith("\r\n")) return { headers: {}, body: block.slice(2) }
+  if (block.startsWith("\n")) return { headers: {}, body: block.slice(1) }
+
   // Headers and body are separated by a blank line (CRLF CRLF or LF LF).
   const sepCrlf = block.indexOf("\r\n\r\n")
   const sepLf = block.indexOf("\n\n")
@@ -269,7 +389,7 @@ function decodeText(bytes: Uint8Array, contentType: string): string {
 }
 
 /** Decide whether a MIME part is an attachment (vs. an inline body part). */
-function isAttachmentPart(part: MimePart): boolean {
+function isAttachmentPart(part: Pick<MimePart, "headers">): boolean {
   const disp = part.headers["content-disposition"] || ""
   const ct = part.headers["content-type"] || ""
 
@@ -346,11 +466,15 @@ function pureMime(contentType: string | undefined): string {
  * attachment metadata. This avoids a redundant network fetch when the
  * caller has already retrieved the `.text` content.
  */
-export function walkRawMime(raw: string): {
+export function walkRawMime(
+  raw: string,
+  readableText = false,
+): {
   parts: MimePart[]
   attachmentParts: Array<{ id: string; index: number; part: MimePart }>
+  readableBody?: ReadableBody
 } {
-  const parts = walkMultipart(raw)
+  const { parts, readableBody } = walkMultipart(raw, readableText)
   const attachmentParts: Array<{ id: string; index: number; part: MimePart }> =
     []
   let attachmentIndex = 0
@@ -363,7 +487,7 @@ export function walkRawMime(raw: string): {
       part,
     })
   }
-  return { parts, attachmentParts }
+  return { parts, attachmentParts, ...(readableBody ? { readableBody } : {}) }
 }
 
 /**
@@ -410,25 +534,38 @@ function buildAttachmentMeta(
   return { attachments, calendar_invites }
 }
 
-/** Inspect one raw source for its plain-text body and per-message part IDs. */
-export function parseMessageSource(raw: string) {
-  const headers = splitHeaderBody(raw)?.headers ?? {}
-  const { parts, attachmentParts } = walkRawMime(raw)
-  const body =
-    parts
-      .find(
-        (part) =>
-          /^text\/plain(?:\s*;|$)/i.test(
-            part.headers["content-type"] || "text/plain",
-          ) &&
-          !isAttachmentPart(part) &&
-          part.text.trim(),
-      )
-      ?.text.trim() ?? ""
+/** Inspect one raw source for its body and per-message part IDs. */
+export function parseMessageSource(
+  raw: string,
+  { readableText = false }: { readableText?: boolean } = {},
+) {
+  const split = splitHeaderBody(raw)
+  const headers = split?.headers ?? {}
+  const { parts, attachmentParts, readableBody } = walkRawMime(
+    raw,
+    readableText,
+  )
+  const body = readableText
+    ? ""
+    : (parts
+        .find(
+          (part) =>
+            /^text\/plain(?:\s*;|$)/i.test(
+              part.headers["content-type"] || "text/plain",
+            ) &&
+            !isAttachmentPart(part) &&
+            part.text.trim(),
+        )
+        ?.text.trim() ?? "")
   if (body.length > MAX_PLAIN_TEXT_CHARS) {
     throw new Error("HEY message body exceeds the plain-text limit")
   }
-  return { headers, body, ...buildAttachmentMeta(attachmentParts) }
+  return {
+    headers,
+    body,
+    ...(readableBody ? { readableBody } : {}),
+    ...buildAttachmentMeta(attachmentParts),
+  }
 }
 
 /** Get metadata for a raw message whose identity has already been verified. */
@@ -717,7 +854,7 @@ function parseIcsDate(raw: string): string {
 // Internal helpers exported only for testing.
 export const __testing = {
   parseHeaders,
-  walkMultipart,
+  walkMultipart: (raw: string) => walkMultipart(raw, false).parts,
   decodePartBody,
   base64ToBytes,
   quotedPrintableToBytes,
